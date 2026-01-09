@@ -48,6 +48,42 @@ class App extends React.Component {
         x: 195,
         y: 5,
         img: "data:image/jpeg;base64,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"
+      },
+      endEvent: {
+        id: 4,
+        active: false,
+        width: 40,
+        height: 40,
+        x: 300,
+        y: 30,
+        img: "data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDAiIGhlaWdodD0iNDAiIHZpZXdCb3g9IjAgMCA0MCA0MCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGNpcmNsZSBjeD0iMjAiIGN5PSIyMCIgcj0iMTgiIHN0cm9rZT0iYmxhY2siIHN0cm9rZS13aWR0aD0iNCIvPgo8L3N2Zz4K"
+      },
+      endEventActive: {
+        id: 5,
+        active: true,
+        width: 50,
+        height: 50,
+        x: 295,
+        y: 25,
+        img: "data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTAiIGhlaWdodD0iNTAiIHZpZXdCb3g9IjAgMCA1MCA1MCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGNpcmNsZSBjeD0iMjUiIGN5PSIyNSIgcj0iMTgiIHN0cm9rZT0iYmxhY2siIHN0cm9rZS13aWR0aD0iNCIvPgo8Y2lyY2xlIGN4PSIyNSIgY3k9IjI1IiByPSIyNCIgc3Ryb2tlPSIjMEQ5MkZGIiBzdHJva2Utd2lkdGg9IjIiLz4KPC9zdmc+Cg=="
+      },
+      gateway: {
+        id: 6,
+        active: false,
+        width: 40,
+        height: 40,
+        x: 400,
+        y: 30,
+        img: "data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDAiIGhlaWdodD0iNDAiIHZpZXdCb3g9IjAgMCA0MCA0MCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3QgeD0iMS4wNjA2NiIgeT0iMTkuNzk5IiB3aWR0aD0iMjYuNSIgaGVpZ2h0PSIyNi41IiB0cmFuc2Zvcm09InJvdGF0ZSgtNDUgMS4wNjA2NiAxOS43OTkpIiBzdHJva2U9ImJsYWNrIiBzdHJva2Utd2lkdGg9IjEuNSIvPgo8L3N2Zz4K"
+      },
+      gatewayActive: {
+        id: 7,
+        active: true,
+        width: 50,
+        height: 50,
+        x: 395,
+        y: 25,
+        img: "data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTAiIGhlaWdodD0iNTAiIHZpZXdCb3g9IjAgMCA1MCA1MCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3QgeD0iNS4yNjA2NiIgeT0iMjQuNzA2MSIgd2lkdGg9IjI3LjUiIGhlaWdodD0iMjgiIHRyYW5zZm9ybT0icm90YXRlKC00NSA1LjI2MDY2IDI0LjcwNjEpIiBzdHJva2U9ImJsYWNrIiBzdHJva2Utd2lkdGg9IjEuNSIvPgo8cmVjdCB4PSIxLjA2MDY2IiB5PSIyNC43NDg3IiB3aWR0aD0iMzMuNSIgaGVpZ2h0PSIzNCIgdHJhbnNmb3JtPSJyb3RhdGUoLTQ1IDEuMDYwNjYgMjQuNzQ4NykiIHN0cm9rZT0iIzBEOTJGRiIgc3Ryb2tlLXdpZHRoPSIxLjUiLz4KPC9zdmc+Cg=="
       }
     };
 
@@ -69,6 +105,11 @@ class App extends React.Component {
     this.handleMouseDown  = this.handleMouseDown.bind(this);
     this.handleMouseUp    = this.handleMouseUp.bind(this);
     this.handleMouseLeave = this.handleMouseLeave.bind(this);
+
+    this.addStartEvent = this.addStartEvent.bind(this);
+    this.addEndEvent = this.addEndEvent.bind(this);
+    this.addTask = this.addTask.bind(this);
+    this.addGateway = this.addGateway.bind(this);
   }
 
   preloadImages() {
@@ -247,7 +288,6 @@ class App extends React.Component {
 
     this.preloadImages().then(() => {
       this.addElementsToStorage(this.elementImageTemplates.startEvent);
-      this.addElementsToStorage(this.elementImageTemplates.task);
       this.draw();
     });
   }
@@ -272,7 +312,28 @@ class App extends React.Component {
     this.updatingElementPanel();
   }
 
+  addStartEvent () {
+    this.addElementsToStorage(this.elementImageTemplates.startEvent);
+    this.draw();
+  }
+
+  addEndEvent () {
+    this.addElementsToStorage(this.elementImageTemplates.endEvent);
+    this.draw();
+  }
+
+  addTask () {
+    this.addElementsToStorage(this.elementImageTemplates.task);
+    this.draw();
+  }
+
+  addGateway () {
+    this.addElementsToStorage(this.elementImageTemplates.gateway);
+    this.draw();
+  }
+
   render() {
+    console.log(this.state.elementsOnCanvas);
     return (
       <div className="App">
         <div
@@ -280,30 +341,30 @@ class App extends React.Component {
           ref={this.panelElementsRef}
         >
           <div class="block_first_elements">
-            <button class="button_adding_item">
+            <button class="button_adding_item" onClick={this.addStartEvent}>
               <img src={CreateStartEvent}/>
             </button>
-            <button class="button_adding_item">
+            <button class="button_adding_item" onClick={this.addEndEvent}>
               <img src={CreateEndEvent}/>
             </button>
           </div>
           <div>
-            <button class="button_adding_item">
+            <button class="button_adding_item" onClick={this.addGateway}>
               <img src={CreateGateway}/>
             </button>
-            <button class="button_adding_item">
+            <button class="button_adding_item" onClick={this.addTask}>
               <img src={CreateTask}/>
             </button>
           </div>
         </div>
         <div 
-        ref={this.containerRef}
-        style={{
-          width: '100vw',
-          height: '100vh',
-          display: 'block'
-        }}
-      >
+          ref={this.containerRef}
+          style={{
+            width: '80vw',
+            height: '100vh',
+            display: 'block'
+          }}
+        >
         <canvas
           style={{display:"block"}}
           ref={ this.canvasRef }
