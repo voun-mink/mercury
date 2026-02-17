@@ -157,17 +157,15 @@ class App extends React.Component {
   addElementsToStorage(objElem) { this.state.elementsOnCanvas.push(objElem) }
 
   handleMouseMove(e) {
-    const canvas = this.canvasRef.current;
-    const rect = canvas.getBoundingClientRect();
+    this.updateMousePosition(e);
+    console.log(3);
+    console.log(this.state.elementsOnCanvas);
 
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
-    
-    const x = (e.clientX - rect.left) * scaleX / this.state.devicePixelRatio;
-    const y = (e.clientY - rect.top) * scaleY / this.state.devicePixelRatio;
+    const canvas = this.canvasRef.current;
     
     // Находим dragging элемент
     const draggingIndex = this.state.elementsOnCanvas.findIndex(el => el.dragging);
+
     if (draggingIndex !== -1) {
       const updatedElements = [...this.state.elementsOnCanvas];
       const dragOffset = this.state.dragOffset;
@@ -175,8 +173,8 @@ class App extends React.Component {
       // Ограничиваем перемещение границами canvas
       const maxX = canvas.width - updatedElements[draggingIndex].width;
       const maxY = canvas.height - updatedElements[draggingIndex].height;
-      const newX = Math.max(0, Math.min(x - dragOffset.x, maxX));
-      const newY = Math.max(0, Math.min(y - dragOffset.y, maxY));
+      const newX = Math.max(0, Math.min(this.state.mouseX - dragOffset.x, maxX));
+      const newY = Math.max(0, Math.min(this.state.mouseY - dragOffset.y, maxY));
       
       updatedElements[draggingIndex] = {
         ...updatedElements[draggingIndex],
@@ -207,15 +205,9 @@ class App extends React.Component {
   // }
 
   handleMouseDown(e) {
-    const canvas = this.canvasRef.current;
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
+    console.log(1);
 
-    const x = (e.clientX - rect.left) * scaleX;
-    const y = (e.clientY - rect.top) * scaleY;
-
-    const elementIndex = this.getElementAtPosition(x, y);
+    const elementIndex = this.getElementAtPosition();
 
     const clickedElement = this.state.elementsOnCanvas[elementIndex];
 
@@ -240,19 +232,25 @@ class App extends React.Component {
       this.setState({
         isDragging: true,
         dragOffset: {
-          x: x - element.x,
-          y: y - element.y
+          x: this.state.mouseX - element.x,
+          y: this.state.mouseY - element.y
         }
       });
       
-      // Помечаем элемент как dragging
-      const updatedElements = this.state.elementsOnCanvas;
-      console.log(updatedElements);
-      updatedElements[elementIndex] = { ...element, dragging: true };
+      // this.setState({
+      //   elementsOnCanvas: [
+      //     ...this.state.elementsOnCanvas.slice(0, elementIndex), 
+      //     { ...element, dragging: true }, 
+      //     ...this.state.elementsOnCanvas.slice(elementIndex,this.state.elementsOnCanvas.length - 1)
+      //   ]
+      // });
 
-      console.log(updatedElements[elementIndex]);
-      
-      this.setState({ elementsOnCanvas: updatedElements });
+      this.setState({
+        elementsOnCanvas: [
+          ...this.state.elementsOnCanvas, 
+          { ...element, dragging: true }
+        ]
+      });
     }
     
   }
@@ -286,6 +284,7 @@ class App extends React.Component {
   // }
 
   handleMouseUp() {
+    console.log(2);
     if (this.state.isDragging) {
       // Снимаем флаг dragging со всех элементов
       const updatedElements = this.state.elementsOnCanvas.map(el => ({ 
@@ -371,13 +370,13 @@ class App extends React.Component {
   }
 
   // Проверка попадания курсора в элемент
-  getElementAtPosition(x, y) {
+  getElementAtPosition() {
     const { elementsOnCanvas } = this.state;
     return elementsOnCanvas.findIndex(element => 
-      x >= element.x && 
-      x <= element.x + element.width &&
-      y >= element.y && 
-      y <= element.y + element.height
+      this.state.mouseX >= element.x && 
+      this.state.mouseX <= element.x + element.width &&
+      this.state.mouseY >= element.y && 
+      this.state.mouseY <= element.y + element.height
     );
   }
 
@@ -467,6 +466,24 @@ class App extends React.Component {
   addGateway () {
     this.addElementsToStorage(this.elementImageTemplates.gateway);
     this.draw();
+  }
+
+  updateMousePosition (e) {
+
+    const canvas = this.canvasRef.current;
+    const rect = canvas.getBoundingClientRect();
+
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    
+    const x = (e.clientX - rect.left) * scaleX / this.state.devicePixelRatio;
+    const y = (e.clientY - rect.top) * scaleY / this.state.devicePixelRatio;
+
+    this.setState({
+      mouseX: x,
+      mouseY: y,
+    });
+
   }
 
   render() {
