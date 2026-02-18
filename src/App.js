@@ -158,8 +158,8 @@ class App extends React.Component {
 
   handleMouseMove(e) {
     this.updateMousePosition(e);
-    console.log(3);
-    console.log(this.state.elementsOnCanvas);
+    // console.log(3);
+    // console.log(this.state.elementsOnCanvas);
 
     const canvas = this.canvasRef.current;
     
@@ -175,7 +175,9 @@ class App extends React.Component {
       const maxY = canvas.height - updatedElements[draggingIndex].height;
       const newX = Math.max(0, Math.min(this.state.mouseX - dragOffset.x, maxX));
       const newY = Math.max(0, Math.min(this.state.mouseY - dragOffset.y, maxY));
-      
+
+      console.log(newX);
+      console.log(this.state.elementsOnCanvas);
       updatedElements[draggingIndex] = {
         ...updatedElements[draggingIndex],
         x: newX,
@@ -205,7 +207,7 @@ class App extends React.Component {
   // }
 
   handleMouseDown(e) {
-    console.log(1);
+    // console.log(1);
 
     const elementIndex = this.getElementAtPosition();
 
@@ -236,20 +238,17 @@ class App extends React.Component {
           y: this.state.mouseY - element.y
         }
       });
-      
-      // this.setState({
-      //   elementsOnCanvas: [
-      //     ...this.state.elementsOnCanvas.slice(0, elementIndex), 
-      //     { ...element, dragging: true }, 
-      //     ...this.state.elementsOnCanvas.slice(elementIndex,this.state.elementsOnCanvas.length - 1)
-      //   ]
-      // });
+
+      // console.log(this.state.mouseX );
+      console.log(this.state.elementsOnCanvas);
 
       this.setState({
-        elementsOnCanvas: [
-          ...this.state.elementsOnCanvas, 
-          { ...element, dragging: true }
-        ]
+        elementsOnCanvas: this.state.elementsOnCanvas.map((el, index) => { 
+          if (index == elementIndex) {
+            el.dragging = true;
+          }
+          return el;
+        })
       });
     }
     
@@ -284,7 +283,7 @@ class App extends React.Component {
   // }
 
   handleMouseUp() {
-    console.log(2);
+    // console.log(2);
     if (this.state.isDragging) {
       // Снимаем флаг dragging со всех элементов
       const updatedElements = this.state.elementsOnCanvas.map(el => ({ 
