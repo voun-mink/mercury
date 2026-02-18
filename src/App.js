@@ -389,12 +389,16 @@ class App extends React.Component {
   // };
 
   handleLeftClick = (index) => {
+    const indexElement = this.state.selectedElement;
+    // console.log(indexElement);
     let index_change = this.state.selectedElement.active ? (this.state.selectedElement.id-1) : (this.state.selectedElement.id+1);
 
     for (let key in this.elementImageTemplates) {
       if (this.elementImageTemplates[key].id == index_change) {
         let elementsOnCanvasCopy = this.state.elementsOnCanvas;
         elementsOnCanvasCopy[index] = this.elementImageTemplates[key];
+        elementsOnCanvasCopy[index].x = this.state.selectedElement.x;
+        elementsOnCanvasCopy[index].y = this.state.selectedElement.y;
 
         this.setState({ elementsOnCanvas: elementsOnCanvasCopy });
       }
