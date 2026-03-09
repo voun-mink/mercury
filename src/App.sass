@@ -11,6 +11,8 @@
 
 canvas 
   display: block;
+  background-image: url('data:image/svg+xml;utf8,<svg width="30" height="30" xmlns="http://www.w3.org/2000/svg"><rect width="2" height="2" /></svg>');
+  background-size: 12px 12px;
 
 #app__field_action 
   width: 100%;
@@ -27,3 +29,40 @@ canvas
 
 .block_first_elements
   padding-top: 10px;
+
+.tool_filed
+  position: absolute
+  width: 30px
+  height: 150px
+  outline: 1px solid #3A3A3A
+  display: none
+  padding: 5px
+  background: white
+  border-radius: 5px
+
+.button_add_pointer
+  border: none
+  background: rgba(0,0,0,0)
+  &:hover
+    cursor: pointer;
+
+.button_delete_element
+  border: none
+  background: rgba(0,0,0,0)
+  &:hover
+    cursor: pointer;
+
+.button_send
+  position: absolute
+  top: 15px
+  right: 15px
+  button
+    display: flex
+    background: #363635
+    border: none
+    border-radius: 5px
+    padding: 10px
+    padding-right: 8px
+    padding-left: 11px
+    &:hover
+      cursor: pointer;
