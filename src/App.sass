@@ -2,12 +2,16 @@
   text-align: center;
 
 #app__panel_elements 
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
   position: absolute;
-  width: 94px;
-  background: #343434;
+  width: 100px;
+  height: 100px;
+  left: 15px;
+  bottom: 15px;
+  border: 1px solid #343434;
+  background: rgb(255,255,255);
+  border-radius: 10px;
+  padding: 10px;
+  box-sizing: border-box;
 
 canvas 
   display: block;
@@ -19,16 +23,10 @@ canvas
   height: 100vh;
 
 .button_adding_item
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   background: rgba(0,0,0,0);
   border: none;
   &:hover
     cursor: pointer;
-
-.block_first_elements
-  padding-top: 10px;
 
 .tool_filed
   position: absolute
@@ -39,6 +37,7 @@ canvas
   padding: 5px
   background: white
   border-radius: 5px
+  z-index: 10
 
 .button_add_pointer
   border: none
@@ -66,3 +65,68 @@ canvas
     padding-left: 11px
     &:hover
       cursor: pointer;
+
+.element_settings
+  position: fixed
+  top: 0
+  right: 0
+  bottom: 0
+  width: 320px
+  background: #ffffff
+  border-left: 1px solid #e0e0e0
+  box-shadow: -2px 0 8px rgba(0, 0, 0, 0.06)
+  z-index: 100
+  display: flex
+  flex-direction: column
+  box-sizing: border-box
+
+  &__header
+    display: flex
+    align-items: center
+    justify-content: space-between
+    padding: 12px 16px
+    border-bottom: 1px solid #e0e0e0
+
+  &__title
+    font-weight: 600
+    font-size: 14px
+
+  &__close
+    border: none
+    background: transparent
+    font-size: 20px
+    line-height: 1
+    cursor: pointer
+    color: #666
+
+    &:hover
+      color: #000
+
+  &__body
+    padding: 16px
+    display: flex
+    flex-direction: column
+    gap: 16px
+
+  &__field
+    display: flex
+    flex-direction: column
+    gap: 6px
+
+    label
+      font-size: 12px
+      color: #666
+
+    input,
+    select
+      width: 100%
+      padding: 8px 10px
+      border: 1px solid #cfcfcf
+      border-radius: 4px
+      font-size: 14px
+      box-sizing: border-box
+      background: #fff
+
+    input[readonly]
+      background: #f5f5f5
+      color: #666

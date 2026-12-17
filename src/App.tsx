@@ -1,235 +1,49 @@
 import logo from './logo.svg';
 import './App.sass';
 import React, {Component, createRef} from 'react';
-import axios from 'axios';
-
-import CreateStartEvent from './assets/create_start_event.svg';
-import CreateEndEvent from './assets/create_end_event.svg';
-import CreateGateway from './assets/create_gateway.svg';
-import CreateTask from './assets/create_task.svg';
-
-import BasketIcon from './assets/basket_icon.svg';
-import IndicatorIcon from './assets/indicator_icon.svg';
-
-import SendIcon from './assets/send.svg';
 
 import * as images from './images';
-import { compileString } from 'sass';
 
-interface Coordinates {
-  x: number,
-  y: number 
-}
+import { Subscription } from 'rxjs';
+import { appStore } from './store/appStore';
 
-interface Pointer {
-  type: string,
-  indexInitiaElement: number,
-  coordinatesOrigin: Coordinates,
-  coordinatesEnd: Coordinates,
-  indexFinalElement: number
-}
+import * as interfaces from './interfaces';
 
-interface ElementImageTemplate {
-  type: string,
-  name: string,
-  id: number,
-  active: boolean,
-  width: number,
-  height: number,
-  x: number,
-  y: number,
-  img: string,
-  dragging: boolean,
-  imageObject: any
-}
+import PanelElements from './component/panel/PanelElements/panel_elements';
+import ButtonSendSchema from './component/button/ButtonSendSchema/button_send_schema';
+import PanelToolField from './component/panel/PanelToolField/panel_tool_field';
+import PanelElementSettings from './component/panel/PanelElementSettings/PanelElementSettings';
 
-interface AppState {
-  elementsOnCanvas: (ElementImageTemplate | Pointer)[],
-  mouseX: number,
-  mouseY: number,
-  isMouseDown: boolean,
-  devicePixelRatio: number,
-  selectedElement: ElementImageTemplate | Pointer,
-  selectedElementIndex: number,
-  isDragging: boolean,
-  dragOffset: Coordinates,
-  createPointer: boolean,
-  startPointer: Coordinates,
-  endPointer: Coordinates,
-  endDrawingPointerLine: boolean
-}
+const MENU_WIDTH = 320;
 
-interface ElementImageTemplates {
-  [key: string]: {
-    type: string,
-    name: string,
-    id: number,
-    active: boolean,
-    width: number,
-    height: number,
-    x: number,
-    y: number,
-    img: string,
-    dragging: boolean,
-    imageObject: any
-  }
-}
+// Генератор уникальных id для элементов и указателей
+let uidCounter = 1;
+const nextUid = () => uidCounter++;
 
-interface PointerTemplate {
-  type: string,
-  indexInitiaElement: number,
-  coordinatesOrigin: Coordinates,
-  coordinatesEnd: Coordinates,
-  indexFinalElement: number
-}
+type AnyCanvasEl = any; // (interfaces.ElementImageTemplate | interfaces.Pointer)
 
-interface AppProps {
-  elementsOnCanvas: ElementImageTemplate[],
-  mouseX: number,
-  mouseY: number,
-  isMouseDown: boolean,
-  devicePixelRatio: number,
-  selectedElement: ElementImageTemplate,
-  selectedElementIndex: number,
-  isDragging: boolean,
-  dragOffset: Coordinates,
-  createPointer: boolean,
-  startPointer: Coordinates,
-  endPointer: Coordinates,
-  endDrawingPointerLine: boolean
-}
+class App extends Component<{}, interfaces.AppState> {
 
-class App extends Component<{}, AppState> {
-
-  private elementImageTemplates: ElementImageTemplates;
-  private pointerTemplate: PointerTemplate;
   private canvasRef = React.createRef<HTMLCanvasElement>();
   private containerRef = React.createRef<HTMLDivElement>();
   private panelElementsRef = React.createRef<HTMLDivElement>();
   private toolFieldRef = React.createRef<HTMLDivElement>();
+  private addPointerRef = React.createRef<HTMLDivElement>();
+  private delElementRef = React.createRef<HTMLDivElement>();
   private imagesLoaded: boolean;
+  private subscriptions: Subscription[] = [];
+  private syncProcessMap = (elements: any[]) => {
+    const map = { elements: [...elements] };
+    this.setState({ processMap: map } as any);
+    appStore.setProcessMap(map);
+  };
 
-  constructor(props: AppProps) {
+  constructor(props: interfaces.AppProps) {
     super(props);
-
-    this.elementImageTemplates = {
-      startEvent: {
-        type: 'element',
-        name: 'start_event',
-        id: 0,
-        active: false,
-        width: 40,
-        height: 40,
-        x: 200,
-        y: 200,
-        img: images.START_EVENT,
-        dragging: false,
-        imageObject: null
-      },
-      startEventActive: {
-        type: 'element',
-        name: 'start_event_active',
-        id: 1,
-        active: true,
-        width: 50,
-        height: 50,
-        x: 5,
-        y: 5,
-        img: images.START_EVENT_ACTIVE,
-        dragging: false,
-        imageObject: null
-      },
-      task: {
-        type: 'element',
-        name: 'task',
-        id: 2,
-        active: false,
-        width: 100,
-        height: 80,
-        x: 200,
-        y: 10,
-        img: images.TASK,
-        dragging: false,
-        imageObject: null
-      },
-      taskActive: {
-        type: 'element',
-        name: 'task_active',
-        id: 3,
-        active: true,
-        width: 110,
-        height: 90,
-        x: 195,
-        y: 5,
-        img: images.TASK_ACTIVE,
-        dragging: false,
-        imageObject: null
-      },
-      endEvent: {
-        type: 'element',
-        name: 'end_event',
-        id: 4,
-        active: false,
-        width: 40,
-        height: 40,
-        x: 300,
-        y: 30,
-        img: images.END_EVENT,
-        dragging: false,
-        imageObject: null
-      },
-      endEventActive: {
-        type: 'element',
-        name: 'end_event_active',
-        id: 5,
-        active: true,
-        width: 50,
-        height: 50,
-        x: 295,
-        y: 25,
-        img: images.END_EVENT_ACTIVE,
-        dragging: false,
-        imageObject: null
-      },
-      gateway: {
-        type: 'element',
-        name: 'gateway',
-        id: 6,
-        active: false,
-        width: 40,
-        height: 40,
-        x: 400,
-        y: 30,
-        img: images.GATEWAY,
-        dragging: false,
-        imageObject: null
-      },
-      gatewayActive: {
-        type: 'element',
-        name: 'gateway_active',
-        id: 7,
-        active: true,
-        width: 50,
-        height: 50,
-        x: 395,
-        y: 25,
-        img: images.GATEWAY_ACTIVE,
-        dragging: false,
-        imageObject: null
-      }
-    };
-
-    this.pointerTemplate = {
-      type: 'pointer',
-      indexInitiaElement: 0,
-      coordinatesOrigin: { x: 0, y: 0 },
-      coordinatesEnd: { x: 0, y: 0 },
-      indexFinalElement: 0
-    };
-
     this.imagesLoaded = false;
 
     this.state = {
+      elementImageTemplates: {},
       elementsOnCanvas: [],
       mouseX: 0,
       mouseY: 0,
@@ -237,6 +51,7 @@ class App extends Component<{}, AppState> {
       devicePixelRatio: 1,
       selectedElement: {
         type: 'element',
+        uid: 0,
         name: 'start_event',
         id: 0,
         active: false,
@@ -254,125 +69,276 @@ class App extends Component<{}, AppState> {
       createPointer: false,
       startPointer: { x: 0, y: 0 },
       endPointer: { x: 0, y: 0 },
-      endDrawingPointerLine: false
-    }
+      endDrawingPointerLine: false,
+      isLoadedCanvas: false,
+      isLoadedTemplates: false,
+      pointerStartUid: undefined,
+      elementMenuOpen: false,
+      processMap: { elements: [] },
+    };
 
-    this.handleMouseMove  = this.handleMouseMove.bind(this);
-    this.handleMouseDown  = this.handleMouseDown.bind(this);
-    this.handleMouseUp    = this.handleMouseUp.bind(this);
-    this.handleMouseLeave = this.handleMouseLeave.bind(this);
+    this.handleMouseMove   =          this.handleMouseMove.bind(this);
+    this.handleMouseDown   =          this.handleMouseDown.bind(this);
+    this.handleMouseUp     =          this.handleMouseUp.bind(this);
+    this.handleMouseLeave  =          this.handleMouseLeave.bind(this);
+    this.addStartEvent     =          this.addStartEvent.bind(this);
+    this.addEndEvent       =          this.addEndEvent.bind(this);
+    this.addTaskEvent      =          this.addTaskEvent.bind(this);
+    this.addGatewayEvent   =          this.addGatewayEvent.bind(this);
+    this.indicationCreationPointer =  this.indicationCreationPointer.bind(this);
+    this.deleteElement     =          this.deleteElement.bind(this);
+    this.drawPointer       =          this.drawPointer.bind(this);
+    this.coordinatesSettingArrow =    this.coordinatesSettingArrow.bind(this);
+    this.isElementImageTemplate =     this.isElementImageTemplate.bind(this);
 
-    this.addStartEvent = this.addStartEvent.bind(this);
-    this.addEndEvent = this.addEndEvent.bind(this);
-    this.addTask = this.addTask.bind(this);
-    this.addGateway = this.addGateway.bind(this);
-  
-    this.indicationСreationPointer = this.indicationСreationPointer.bind(this);
-    this.deleteElement = this.deleteElement.bind(this);
-    this.drawPointer = this.drawPointer.bind(this);
+    appStore.startFullCreationProcess();
+  }
+
+  // =================== утилиты ===================
+
+  private getElementByUid(uid: number): AnyCanvasEl | undefined {
+    return this.state.elementsOnCanvas.find((el: any) => el.uid === uid);
+  }
+
+  private isImageEl(el: any): boolean {
+    return el && el.type === 'element' && 'x' in el && 'width' in el;
   }
 
   preloadImages(): Promise<void> {
     const promises: Promise<void>[] = [];
-    
-    for (let key in this.elementImageTemplates) {
-
+    for (let key in this.state.elementImageTemplates) {
       const promise = new Promise<void>((resolve) => {
         const img = new Image();
-        img.src = this.elementImageTemplates[key].img;
-        
+        img.src = this.state.elementImageTemplates[key].img;
         img.onload = () => {
-          this.elementImageTemplates[key].imageObject = img;
+          this.state.elementImageTemplates[key].imageObject = img;
           resolve();
         };
-        
         img.onerror = () => {
           console.error(`Ошибка загрузки: ${key}`);
           resolve();
         };
       });
-      
       promises.push(promise);
-
     }
-    
-    return Promise.all(promises).then(() => {
-      this.imagesLoaded = true;
-    });
+    return Promise.all(promises).then(() => { this.imagesLoaded = true; });
   }
 
-  addElementsToStorage(objElem: ElementImageTemplate) { this.state.elementsOnCanvas.push(objElem) }
+  addElementsToStorage(objElem: interfaces.ElementImageTemplate) {
+    const el = { ...objElem, uid: nextUid() };
+    this.setState(
+      (prevState) => ({
+        elementsOnCanvas: [...prevState.elementsOnCanvas, el],
+      }),
+      () => {
+        this.syncProcessMap(this.state.elementsOnCanvas);
+      }
+    );
+  }
+
+  private addElementOnce = (objElem: interfaces.ElementImageTemplate) => {
+    const el = { ...objElem, uid: nextUid() };
+    this.setState((prevState) => {
+      const exists = prevState.elementsOnCanvas.some(
+        (existing: any) => existing.name === objElem.name
+      );
+      if (exists) {
+        return null
+      };
+      return { elementsOnCanvas: [...prevState.elementsOnCanvas, el] };
+    }, () => {
+      this.syncProcessMap(this.state.elementsOnCanvas);
+    });
+  };
+
+  isElementImageTemplate(el: any): el is interfaces.ElementImageTemplate {
+    return el && typeof el.name === 'string';
+  }
+
+  // =================== маршрутизация указателей ===================
+
+  /**
+   * Строит ортогональный маршрут между двумя элементами.
+   * Возвращает массив точек [x, y]. Первая — выход из источника,
+   * последняя — точка у цели (там будет наконечник стрелки).
+   */
+  computeRoute(from: any, to: any): [number, number][] {
+    const fromCx = from.x + from.width / 2;
+    const fromCy = from.y + from.height / 2;
+    const toCx   = to.x   + to.width   / 2;
+    const toCy   = to.y   + to.height  / 2;
+
+    const dx = toCx - fromCx;
+    const dy = toCy - fromCy;
+
+    let sx: number, sy: number, ex: number, ey: number;
+
+    if (Math.abs(dx) >= Math.abs(dy)) {
+      // Горизонтальное доминирование
+      if (dx >= 0) {
+        sx = from.x + from.width; sy = fromCy;
+        ex = to.x;                ey = toCy;
+      } else {
+        sx = from.x;              sy = fromCy;
+        ex = to.x + to.width;     ey = toCy;
+      }
+      const midX = (sx + ex) / 2;
+      return [[sx, sy], [midX, sy], [midX, ey], [ex, ey]];
+    } else {
+      // Вертикальное доминирование
+      if (dy >= 0) {
+        sx = fromCx; sy = from.y + from.height;
+        ex = toCx;   ey = to.y;
+      } else {
+        sx = fromCx; sy = from.y;
+        ex = toCx;   ey = to.y + to.height;
+      }
+      const midY = (sy + ey) / 2;
+      return [[sx, sy], [sx, midY], [ex, midY], [ex, ey]];
+    }
+  }
+
+  drawArrowHead(ctx: any, fromX: number, fromY: number, toX: number, toY: number) {
+    const len = 12;
+    const angle = Math.atan2(toY - fromY, toX - fromX);
+    ctx.beginPath();
+    ctx.moveTo(toX, toY);
+    ctx.lineTo(toX - len * Math.cos(angle - Math.PI / 7),
+               toY - len * Math.sin(angle - Math.PI / 7));
+    ctx.moveTo(toX, toY);
+    ctx.lineTo(toX - len * Math.cos(angle + Math.PI / 7),
+               toY - len * Math.sin(angle + Math.PI / 7));
+    ctx.stroke();
+  }
+
+  // =================== мышь ===================
 
   handleMouseMove(e: any) {
     this.updateMousePosition(e);
-
     const canvas: any = this.canvasRef.current;
-    
-    // Находим dragging элемент
-    const draggingIndex: number = this.state.elementsOnCanvas.findIndex((el: ElementImageTemplate | Pointer): boolean => {
-      if ('dragging' in el) {
-        return el.dragging;
+
+    const draggingIndex = this.state.elementsOnCanvas.findIndex(
+      (el: any) => el && el.dragging === true && el.type === 'element'
+    );
+
+    if (draggingIndex === -1) return;
+
+    this.hiddenToolbar();
+    const updatedElements: AnyCanvasEl[] = [...this.state.elementsOnCanvas];
+    const dragOffset: interfaces.Coordinates = this.state.dragOffset;
+    const element: any = updatedElements[draggingIndex];
+
+    if (!element || !('width' in element)) return;
+
+    const maxX = canvas.width  - element.width;
+    const maxY = canvas.height - element.height;
+    const newX = Math.max(0, Math.min(this.state.mouseX - dragOffset.x, maxX));
+    const newY = Math.max(0, Math.min(this.state.mouseY - dragOffset.y, maxY));
+
+    // Меняем только сам элемент. Указатели не трогаем — они
+    // пересчитываются в draw() из актуальных позиций элементов.
+    const elementsOnCanvasCopy = updatedElements.map((el: any, i: number) => {
+      if (i === draggingIndex) {
+        return { ...el, x: newX, y: newY };
       }
-      return false;
+      return el;
     });
-    // console.log(draggingIndex);
 
-    if (draggingIndex !== -1) {
-      this.hiddenToolbar();
-      const updatedElements: (PointerTemplate | ElementImageTemplate)[] = [...this.state.elementsOnCanvas];
-      const dragOffset: Coordinates = this.state.dragOffset;
-
-      const element = updatedElements[draggingIndex];
-      
-      // Ограничиваем перемещение границами canvas
-      if (element && 'width' in element) {
-        const maxX = canvas.width - element.width;
-        const maxY = canvas.height - element.height;
-        const newX = Math.max(0, Math.min(this.state.mouseX - dragOffset.x, maxX));
-        const newY = Math.max(0, Math.min(this.state.mouseY - dragOffset.y, maxY));
-
-        updatedElements[draggingIndex] = {
-          ...updatedElements[draggingIndex],
-          x: newX,
-          y: newY
-        };
-        
-        this.setState({ elementsOnCanvas: updatedElements });
-      }
-    }
+    this.setState({ elementsOnCanvas: elementsOnCanvasCopy });
   }
 
+  handleMenuClose = () => {
+    this.setState({ elementMenuOpen: false }, () => this.handleResize());
+  };
+
+  handleElementUpdate = (patch: Partial<interfaces.ElementImageTemplate>) => {
+    const sel: any = this.state.selectedElement;
+    if (!sel || sel.uid == null) return;
+
+    const idx = this.state.elementsOnCanvas.findIndex(
+      (el: any) => el.uid === sel.uid
+    );
+    if (idx === -1) return;
+
+    const current: any = this.state.elementsOnCanvas[idx];
+    // Меню работает только с элементами, не с указателями
+    if (current.type !== 'element') return;
+
+    const updatedElement: interfaces.ElementImageTemplate = {
+      ...current,
+      ...patch,
+    };
+
+    const updated = [...this.state.elementsOnCanvas];
+    updated[idx] = updatedElement;
+
+    this.setState({
+      elementsOnCanvas: updated,
+      selectedElement: updatedElement,
+    });
+  };
+
+  deactivationOfTheElement = (changeable_element: any) => {
+    return this.state.elementsOnCanvas.map((el: any)=>{ 
+      if (changeable_element.uid == el.uid) {
+        const indexChange = el.id - 1;
+
+        for (let key in this.state.elementImageTemplates) {
+          if (this.state.elementImageTemplates[key].id === indexChange) {
+            return this.changeTypeElement(el, indexChange, key, true);
+          }
+        }
+      } 
+      return el;
+    })[0];
+  };
+
   handleMouseDown(e: any) {
-
     const elementIndex = this.getElementAtPosition();
-
     const clickedElement = this.state.elementsOnCanvas[elementIndex];
-    
-    if (typeof clickedElement != 'undefined') {
+
+    if (typeof clickedElement !== 'undefined') {
+      const isElement = clickedElement.type === 'element';
+      // Если end_event НЕ должен открывать меню — добавь:
+      // const isElement = clickedElement.type === 'element'
+      //   && clickedElement.name !== 'end_event';
+
+      const alreadyOpen = this.state.elementMenuOpen;
+      const shouldOpen = isElement;
+
       this.setState(
-        { 
+        {
           selectedElement: clickedElement,
-          selectedElementIndex: elementIndex
-        }, 
+          selectedElementIndex: elementIndex,
+          elementMenuOpen: shouldOpen,
+        },
         () => {
-        switch (e.button) {
-        case 0:
-          this.handleLeftClick(elementIndex);
-          break;
-        case 2:
-          this.handleRightClick(elementIndex);
-          break;
-        default:
-          break;
-      }
+          if (shouldOpen !== alreadyOpen) this.handleResize();
+          switch (e.button) {
+            case 0: this.handleLeftClick(elementIndex); break;
+            case 2: this.handleRightClick(clickedElement); break;
+          }
+        }
+      );
+    } else {
+      // клик по пустому месту — закрыть меню
+      const updateElementsOnCanvas = this.state.elementsOnCanvas.map((el: any)=>{ 
+        if ('active' in el) el = this.deactivationOfTheElement(el);
+        return el;
       });
+      console.log(updateElementsOnCanvas);
+      if (this.state.elementMenuOpen && this.state.elementsOnCanvas) {
+        this.setState({ 
+          elementMenuOpen: false,
+          elementsOnCanvas: updateElementsOnCanvas
+        }, () => this.handleResize());
+        
+      }
     }
 
     if (elementIndex !== -1) {
-      const element = this.state.elementsOnCanvas[elementIndex];
-
+      const element: any = this.state.elementsOnCanvas[elementIndex];
       if (element && 'x' in element) {
-      
         this.setState({
           isDragging: true,
           dragOffset: {
@@ -380,140 +346,132 @@ class App extends Component<{}, AppState> {
             y: this.state.mouseY - element.y
           }
         });
-
       }
 
       this.setState({
-        elementsOnCanvas: this.state.elementsOnCanvas.map((el, index) => { 
-          if ('dragging' in el && index == elementIndex) {
-            el.dragging = true;
+        elementsOnCanvas: this.state.elementsOnCanvas.map((el: any, i: number) => {
+          if (i === elementIndex && el.type === 'element') {
+            return { ...el, dragging: true };
           }
           return el;
         })
       });
     }
-    
   }
 
   handleMouseUp() {
-    // console.log(2);
-    if (this.state.isDragging) {
-      // Снимаем флаг dragging со всех элементов
-      const updatedElements = this.state.elementsOnCanvas.map(el => ({ 
-        ...el, 
-        dragging: false 
-      }));
-      
-      this.setState({
-        isDragging: false,
-        elementsOnCanvas: updatedElements
-      });
-    }
+    if (!this.state.isDragging) return;
+    const updated = this.state.elementsOnCanvas.map((el: any) => {
+      if (el.type === 'element') return { ...el, dragging: false };
+      return el;
+    });
+    this.setState({ isDragging: false, elementsOnCanvas: updated });
   }
 
-  handleMouseLeave() {
-    this.handleMouseUp();
-  }
+  handleMouseLeave() { this.handleMouseUp(); }
 
   updateCanvasSize = () => {
     const canvas = this.canvasRef.current;
     if (!canvas) return;
-
     const container = this.containerRef.current;
-    const width = container ? container.clientWidth : window.innerWidth;
-    // const height = this.props.height || window.innerHeight;
+    const width  = container ? container.clientWidth : window.innerWidth;
     const height = window.innerHeight;
+    const dpr = window.devicePixelRatio || 1;
 
-    const devicePixelRatio = window.devicePixelRatio || 1;
-
-    canvas.style.width = width + 'px';
+    canvas.style.width  = width  + 'px';
     canvas.style.height = height + 'px';
-
-    canvas.width = width * devicePixelRatio;
-    canvas.height = height * devicePixelRatio;
+    canvas.width  = width  * dpr;
+    canvas.height = height * dpr;
 
     const ctx: any = canvas.getContext('2d');
-    ctx.scale(devicePixelRatio, devicePixelRatio);
+    ctx.scale(dpr, dpr);
 
-    this.setState({ devicePixelRatio }, () => {
-      this.draw();
-    });
+    this.setState({ devicePixelRatio: dpr }, () => this.draw());
   }
 
-  updatingElementPanel = () => {
-    const container: any = this.containerRef.current;
-    const panelElements: any = this.panelElementsRef.current;
-
-    panelElements.style.height = container.clientHeight + 'px';
-  }
+  // =================== рисование ===================
 
   draw = () => {
     const canvas: any = this.canvasRef.current;
+    if (!canvas) return;
     const ctx: any = canvas.getContext('2d');
-
     if (!ctx) return;
 
-    const displayWidth = parseInt(canvas.style.width);
+    const displayWidth  = parseInt(canvas.style.width);
     const displayHeight = parseInt(canvas.style.height);
     ctx.clearRect(0, 0, displayWidth, displayHeight);
 
-    if (this.imagesLoaded) {
-      this.state.elementsOnCanvas.forEach((e, e_i) => {
-        if ('imageObject' in e && e.imageObject) {
-          ctx.save();
-          
-          ctx.imageSmoothingEnabled = true;
-          ctx.imageSmoothingQuality = 'high';
-          
-          ctx.drawImage(e.imageObject, e.x, e.y, e.width, e.height);
-        }
-        if ('coordinatesOrigin' in e && e.type == 'pointer') {
-          ctx.beginPath();
-          ctx.strokeStyle = '#000000'; // или любой другой цвет
-          ctx.lineWidth = 2; // толщина линии
-          ctx.moveTo(e.coordinatesOrigin.x, e.coordinatesOrigin.y );
-          ctx.lineTo(e.coordinatesEnd.x, e.coordinatesEnd.y);
-          ctx.stroke();
-        }
-        if (e_i == (this.state.elementsOnCanvas.length - 1)) {
-          ctx.restore();
-        }
-      });
-    }
+    if (!this.imagesLoaded) return;
+
+    const byUid = new Map<number, any>();
+    this.state.elementsOnCanvas.forEach((el: any) => {
+      if (el && el.uid != null) byUid.set(el.uid, el);
+    });
+
+    // console.log(this.state.elementsOnCanvas);
+
+    // 1) Указатели — под элементами
+    this.state.elementsOnCanvas.forEach((e: any) => {
+      if (e.type !== 'pointer') return;
+      const from = byUid.get(e.fromUid);
+      const to   = byUid.get(e.toUid);
+      if (!from || !to) return;
+      if (!('x' in from) || !('x' in to)) return;
+
+      const points = this.computeRoute(from, to);
+      ctx.save();
+      ctx.beginPath();
+      ctx.strokeStyle = '#000000';
+      ctx.lineWidth = 2;
+      ctx.lineJoin = 'round';
+      ctx.moveTo(points[0][0], points[0][1]);
+      for (let i = 1; i < points.length; i++) {
+        ctx.lineTo(points[i][0], points[i][1]);
+      }
+      ctx.stroke();
+
+      const last = points[points.length - 1];
+      const prev = points[points.length - 2];
+      this.drawArrowHead(ctx, prev[0], prev[1], last[0], last[1]);
+      ctx.restore();
+    });
+
+    // 2) Элементы — поверх
+    this.state.elementsOnCanvas.forEach((e: any) => {
+      if (e.type !== 'element') return;
+      if ('imageObject' in e && e.imageObject) {
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(e.imageObject, e.x, e.y, e.width, e.height);
+        ctx.restore();
+      }
+    });
+
+    // 3) «Резиновая» линия при создании указателя
+    if (this.state.createPointer) this.drawPointer();
   }
 
-  // Проверка попадания курсора в элемент
   getElementAtPosition() {
     const { elementsOnCanvas } = this.state;
-    return elementsOnCanvas.findIndex(element => {
+    console.log(88);
+    return elementsOnCanvas.findIndex((element: any) => {
+      if (element.type !== 'element') {return false};
       if ('x' in element) {
-        return this.state.mouseX >= element.x && 
-        this.state.mouseX <= element.x + element.width &&
-        this.state.mouseY >= element.y && 
-        this.state.mouseY <= element.y + element.height
+        return this.state.mouseX >= element.x &&
+               this.state.mouseX <= element.x + element.width &&
+               this.state.mouseY >= element.y &&
+               this.state.mouseY <= element.y + element.height;
       }
       return false;
     });
   }
 
-  reducingPosition(x: number, y: number) {
-    x = x - 5;
-    y = y - 5;
+  reducingPosition(x: number, y: number) { return { r_x: x - 5, r_y: y - 5 }; }
+  addingPosition(x: number, y: number)   { return { a_x: x + 5, a_y: y + 5 }; }
 
-    return {r_x : x, r_y : y};
-  }
-
-  addingPosition(x: number, y: number) {
-    x = x + 5;
-    y = y + 5;
-
-    return {a_x : x, a_y : y};
-  }
-
-  changeTypeElement(el: ElementImageTemplate, index_change: number, key: string, active: boolean) {
-
+  changeTypeElement(el: interfaces.ElementImageTemplate, index_change: number, key: string, active: boolean) {
     let {x, y} = el;
-
     if (index_change % 2) {
       x = active ? x - 5 : x + 5;
       y = active ? y - 5 : y + 5;
@@ -521,299 +479,377 @@ class App extends Component<{}, AppState> {
       x = active ? x + 5 : x - 5;
       y = active ? y + 5 : y - 5;
     }
-
-    el = this.elementImageTemplates[key];
-    el.x = x;
-    el.y = y;
-    el.dragging = active ? true : false;
-
+    el = this.state.elementImageTemplates[key];
+    el.x = x; el.y = y;
+    el.dragging = active;
     return el;
   }
 
+  coordinatesSettingArrow(el: interfaces.ElementImageTemplate) {
+    let xAxisCoordinateWidthShape = el.x + (el.width  / 2);
+    let yAxisCoordinateWidthShape = el.y + (el.height / 2);
+    console.log(66);
+    if ((this.state.mouseX >= (xAxisCoordinateWidthShape - ((el.height / 2) / 2)) &&
+         this.state.mouseX <= (xAxisCoordinateWidthShape + ((el.height / 2) / 2))) &&
+         this.state.mouseY <= yAxisCoordinateWidthShape) {
+      return [xAxisCoordinateWidthShape, (el.y + 10)];
+    }
+    if ((this.state.mouseX >= (xAxisCoordinateWidthShape - ((el.height / 2) / 2)) &&
+         this.state.mouseX <= (xAxisCoordinateWidthShape + ((el.height / 2) / 2))) &&
+         this.state.mouseY >= yAxisCoordinateWidthShape) {
+      return [xAxisCoordinateWidthShape, ((yAxisCoordinateWidthShape + (el.height / 2)) - 10)];
+    }
+    if (this.state.mouseX <= (xAxisCoordinateWidthShape - ((el.height / 2) / 2))) {
+      return [(el.x + 10), yAxisCoordinateWidthShape];
+    }
+    if (this.state.mouseX >= (xAxisCoordinateWidthShape - ((el.height / 2) / 2))) {
+      return [((el.x + el.width) - 10), yAxisCoordinateWidthShape];
+    }
+    return [];
+  }
 
   handleLeftClick = (index: number) => {
-    let elementsOnCanvasCopy = this.state.elementsOnCanvas;
-    let indexChange = this.state.selectedElement.active ? (this.state.selectedElement.id-1) : (this.state.selectedElement.id+1);
+    const elementsOnCanvasCopy: any[] = [...this.state.elementsOnCanvas];
+    let indexChange = 0;
+    const selected: any = this.state.selectedElement;
 
-    elementsOnCanvasCopy.forEach((el, el_i) => {
-
-      if (el.type == 'element') {
-
-        if (el_i == index) {
-          for (let key in this.elementImageTemplates) {
-            if (this.elementImageTemplates[key].id == indexChange) {
-              if (indexChange % 2) {
-                this.displayingToolbar(el);
-              } else {
-                this.hiddenToolbar();
-              }
-              el = this.changeTypeElement(el, indexChange, key, true);
-              elementsOnCanvasCopy[el_i] = el;
-                if (this.state.createPointer) {
-                  elementsOnCanvasCopy.splice(el_i, 0, {
-                    type: 'pointer',
-                    indexInitiaElement: el_i - 1,
-                    coordinatesOrigin: { x: this.state.startPointer.x, y: this.state.startPointer.y },
-                    coordinatesEnd: { 
-                      x: (el.x + el.width),
-                      y: (el.y + (el.height / 2)) 
-                    },
-                    indexFinalElement: 0
-                  });
-              }
-            }
-          }
-        } else {
-          if (el.active == true) {
-            // console.log(el_i);
-            for (let key in this.elementImageTemplates) {
-              if (this.elementImageTemplates[key].id == (el.id - 1)) {
-                 elementsOnCanvasCopy[el_i] = this.changeTypeElement(el, indexChange, key, false);
-              }
-            }
-          } else {
-             elementsOnCanvasCopy[el_i] = el;
-          }
-
-        }
-
-      }
-
-    });
-
-    this.setState({ elementsOnCanvas: elementsOnCanvasCopy });
-
-  };
-
-  handleRightClick = (element) => {
-    this.setState({ selectedElement: element });
-  };
-
-  componentDidMount() {
-    this.handleResize();
-    window.addEventListener('resize', this.handleResize);
-
-    this.preloadImages().then(() => {
-      this.addElementsToStorage(this.elementImageTemplates.startEvent);
-      this.draw();
-    });
-  }
-
-  componentWillUnmount() {
-    window.removeEventListener('resize', this.updateCanvasSize);
-
-    const canvas = this.canvasRef.current;
-    
-    canvas.removeEventListener('mousemove',  this.handleMouseMove);
-    canvas.removeEventListener('mousedown',  this.handleMouseDown);
-    canvas.removeEventListener('mouseup',    this.handleMouseUp);
-    canvas.removeEventListener('mouseleave', this.handleMouseLeave);
-  }
-
-  componentDidUpdate() {
-    this.draw();
-    if (this.state.createPointer) {
-      this.drawPointer();
+    if ('active' in selected && 'id' in selected) {
+      indexChange = selected.active ? (selected.id - 1) : (selected.id + 1);
+    } else if ('id' in selected) {
+      indexChange = selected.id + 1;
     }
-  }
 
-  handleResize = () => {
-    this.updateCanvasSize();
-    this.updatingElementPanel();
-  }
+    elementsOnCanvasCopy.forEach((el: any, el_i: number) => {
+      if (el.type !== 'element') return;
+
+      if (el_i === index) {
+        for (let key in this.state.elementImageTemplates) {
+          if (this.state.elementImageTemplates[key].id === indexChange) {
+            if (indexChange % 2) this.displayingToolbar(el);
+            else this.hiddenToolbar();
+
+            const newEl = this.changeTypeElement(el, indexChange, key, true);
+            newEl.uid = el.uid; // сохраняем uid при замене на шаблон
+            elementsOnCanvasCopy[el_i] = newEl;
+
+            // Создаём указатель от ранее выбранного элемента к этому
+            if (this.state.createPointer && this.state.pointerStartUid != null &&
+                this.state.pointerStartUid !== newEl.uid) {
+              elementsOnCanvasCopy.push({
+                type: 'pointer',
+                uid: nextUid(),
+                fromUid: this.state.pointerStartUid,
+                toUid: newEl.uid,
+              });
+            }
+            appStore.setindIcationCreationPointer(false);
+          }
+        }
+      } else {
+        if ('active' in el && el.active === true) {
+          for (let key in this.state.elementImageTemplates) {
+            if (this.state.elementImageTemplates[key].id === (el.id - 1)) {
+              const reverted = this.changeTypeElement(el, indexChange, key, false);
+              reverted.uid = el.uid;
+              elementsOnCanvasCopy[el_i] = reverted;
+            }
+          }
+        }
+      }
+    });
+
+    this.setState(
+      {
+        elementsOnCanvas: elementsOnCanvasCopy,
+        pointerStartUid: undefined,
+      },
+      () => {
+        this.syncProcessMap(this.state.elementsOnCanvas);
+      }
+    );
+  };
+
+  handleRightClick = (element: any) => { this.setState({ selectedElement: element }); };
+
+  handleResize = () => { this.updateCanvasSize(); }
 
   addStartEvent () {
-    this.addElementsToStorage(this.elementImageTemplates.startEvent);
+    this.addElementOnce(this.state.elementImageTemplates.startEvent);
     this.draw();
   }
-
   addEndEvent () {
-    this.addElementsToStorage(this.elementImageTemplates.endEvent);
+    this.addElementOnce(this.state.elementImageTemplates.endEvent);
     this.draw();
   }
+  addTaskEvent() {
+    const elements = this.state.elementsOnCanvas || [];
+    const lastElementInStorage: any = elements.length > 0 ? elements[elements.length - 1] : null;
+    const taskTemplate = this.state.elementImageTemplates?.task;
+    if (!taskTemplate) { console.error('Шаблон задачи не найден'); return; }
 
-  addTask () {
-    let lastElementInStorage = this.state.elementsOnCanvas.slice(0)[this.state.elementsOnCanvas.length - 1];
-    let insertElement = {...this.elementImageTemplates.task};
-    if (lastElementInStorage.name == 'start_event') {
-      insertElement.x = (lastElementInStorage.x + lastElementInStorage.width) + 20;
-      insertElement.y = (lastElementInStorage.y - (insertElement.height - lastElementInStorage.height) / 2);
+    let insertElement: any = { ...taskTemplate };
+    if (lastElementInStorage && typeof lastElementInStorage === 'object' && 'name' in lastElementInStorage) {
+      if (lastElementInStorage.name === 'start_event') {
+        insertElement.x = (lastElementInStorage.x + lastElementInStorage.width) + 20;
+        insertElement.y = (lastElementInStorage.y - (insertElement.height - lastElementInStorage.height) / 2);
+      } else {
+        insertElement.x = (lastElementInStorage.x + lastElementInStorage.width) + 20;
+        insertElement.y = lastElementInStorage.y;
+      }
     } else {
-      insertElement.x = (lastElementInStorage.x + lastElementInStorage.width) + 20;
-      insertElement.y = lastElementInStorage.y;
+      insertElement.x = 100;
+      insertElement.y = 100;
     }
     this.addElementsToStorage(insertElement);
     this.draw();
   }
-
-  addGateway () {
-    this.addElementsToStorage(this.elementImageTemplates.gateway);
+  addGatewayEvent () {
+    this.addElementOnce(this.state.elementImageTemplates.gateway);
     this.draw();
   }
 
-  updateMousePosition (e) {
-
+  updateMousePosition (e: React.MouseEvent<HTMLCanvasElement> | MouseEvent) {
     const canvas = this.canvasRef.current;
+    if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
-
     const scaleX = canvas.width / rect.width;
     const scaleY = canvas.height / rect.height;
-    
     const x = (e.clientX - rect.left) * scaleX / this.state.devicePixelRatio;
-    const y = (e.clientY - rect.top) * scaleY / this.state.devicePixelRatio;
-
-    this.setState({
-      mouseX: x,
-      mouseY: y,
-    });
-
+    const y = (e.clientY - rect.top)  * scaleY / this.state.devicePixelRatio;
+    this.setState({ mouseX: x, mouseY: y });
   }
 
-  displayingToolbar(el) {
-
-    let toolField = this.toolFieldRef.current;
-    toolField.style.display = 'block';
-    toolField.style.top = `${el.y - 5}px`;
-    toolField.style.left = `${el.x + el.width + 20}px`;
-    
+  displayingToolbar(el: any) {
+    const toolField = this.toolFieldRef.current;
+    if (toolField) {
+      toolField.style.display = 'block';
+      if ('y' in el && 'x' in el && 'width' in el) {
+        toolField.style.top  = `${el.y - 5}px`;
+        toolField.style.left = `${el.x + el.width + 20}px`;
+      }
+    }
   }
 
   hiddenToolbar() {
-
-    let toolField = this.toolFieldRef.current;
-    toolField.style.display = 'none';
-
+    const toolField = this.toolFieldRef.current;
+    if (toolField) toolField.style.display = 'none';
   }
 
-  indicationСreationPointer() {
-    this.calcStartPositionPointer();
-    this.setState({ endDrawingPointerLine: false, createPointer: true})
+  indicationCreationPointer() {
+    const sel: any = this.state.selectedElement;
+    if (sel && 'x' in sel && 'width' in sel) {
+      this.setState({
+        endDrawingPointerLine: false,
+        createPointer: true,
+        pointerStartUid: sel.uid,
+        startPointer: {
+          x: sel.x + sel.width,
+          y: sel.y + (sel.height / 2)
+        }
+      });
+    }
   }
 
   deleteElement() {
-    let elementsOnCanvasCopy = this.state.elementsOnCanvas;
-    elementsOnCanvasCopy.splice(this.state.selectedElementIndex, 1);
+    const idx = this.state.selectedElementIndex;
+    const target: any = this.state.elementsOnCanvas[idx];
+    if (!target || target.uid == null) return;
 
-    this.setState({
-      elementsOnCanvas: elementsOnCanvasCopy
-    });
+    let copy = [...this.state.elementsOnCanvas];
+    copy.splice(idx, 1);
+
+    if (target.type === 'element') {
+      copy = copy.filter(
+        (el: any) =>
+          !(el.type === 'pointer' &&
+            (el.fromUid === target.uid || el.toUid === target.uid))
+      );
+    }
+
+    this.setState(
+      {
+        elementsOnCanvas: copy,
+        elementMenuOpen: false,
+      },
+      () => {
+        this.syncProcessMap(this.state.elementsOnCanvas);
+        this.handleResize();
+      }
+    );
+
     this.hiddenToolbar();
   }
 
   calcStartPositionPointer() {
-    this.setState({
-      startPointer: {
-        x: (this.state.selectedElement.x + this.state.selectedElement.width),
-        y: (this.state.selectedElement.y + (this.state.selectedElement.height / 2))
-      }
-    });
+    const sel: any = this.state.selectedElement;
+    if (sel && 'x' in sel) {
+      this.setState({
+        startPointer: {
+          x: sel.x + sel.width,
+          y: sel.y + (sel.height / 2)
+        }
+      });
+    }
   }
 
   drawPointer() {
-    let canvas = this.canvasRef.current;
-    let ctx = canvas.getContext('2d');
+    const canvas = this.canvasRef.current;
+    if (!canvas) return;
+    const ctx: any = canvas.getContext('2d');
+    if (!ctx) return;
 
+    ctx.save();
     ctx.beginPath();
-    ctx.strokeStyle = '#000000'; // или любой другой цвет
-    ctx.lineWidth = 2; // толщина линии
-    ctx.moveTo(this.state.startPointer.x, this.state.startPointer.y );
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.moveTo(this.state.startPointer.x, this.state.startPointer.y);
     if (!this.state.endDrawingPointerLine) {
+      // «Резиновая» линия — тоже ортогональная: Г → В
+      const midX = (this.state.startPointer.x + this.state.mouseX) / 2;
+      ctx.lineTo(midX, this.state.startPointer.y);
+      ctx.lineTo(midX, this.state.mouseY);
       ctx.lineTo(this.state.mouseX, this.state.mouseY);
     }
     ctx.stroke();
+    ctx.restore();
   }
 
-  async postRequestExpandSchema() {
+  // =================== lifecycle ===================
 
-    await axios.post('http://localhost:7600/welcome')
-      .then((res) => {
-        console.log(res.data);
-      })
+  async componentDidMount() {
+    this.handleResize();
+    window.addEventListener('resize', this.handleResize);
 
+    const startEventSub = appStore.createStartEvent$.subscribe({
+      next: (v) => { if (v === true) {this.addStartEvent(); appStore.finishCreateStartEvent(); } },
+      error: (e) => console.error(e)
+    });
+    const endEventSub = appStore.createEndEvent$.subscribe({
+      next: (v) => { if (v === true) { this.addEndEvent(); appStore.finishCreateEndEvent(); } },
+      error: (e) => console.error(e)
+    });
+    const gatewayEventSub = appStore.createGatewayEvent$.subscribe({
+      next: (v) => { if (v === true) { this.addGatewayEvent(); appStore.finishCreateGateway(); } },
+      error: (e) => console.error(e)
+    });
+    const taskEventSub = appStore.createTaskEvent$.subscribe({
+      next: (v) => { if (v === true) { this.addTaskEvent(); appStore.finishCreateTask(); } },
+      error: (e) => console.error(e)
+    });
+    const indicationCreationPointer = appStore.indicationCreationPointer.subscribe({
+      next: (v) => {
+        if (v === true) this.indicationCreationPointer();
+        else this.setState({ endDrawingPointerLine: true, createPointer: false });
+      },
+      error: (e) => console.error(e)
+    });
+    const deleteElement = appStore.deleteElement.subscribe({
+      next: (v) => {
+        if (v === true) {
+          this.deleteElement();
+          appStore.setDeleteElement(false);   // <— сброс флага после обработки
+        }
+      },
+      error: (e) => console.error(e)
+    });
+    const elementsOnCanvas = appStore.elementsOnCanvas.subscribe({
+      next: (v) => {
+        // При получении из стора — гарантируем uid у всех элементов
+        const withUids = (v || []).map((el: any) =>
+          el.uid != null ? el : { ...el, uid: nextUid() }
+        );
+        this.setState({ elementsOnCanvas: withUids, isLoadedCanvas: true });
+        this.draw();
+      },
+      error: (e) => console.error(e)
+    });
+    const elementImageTemplates = appStore.elementImageTemplates.subscribe({
+      next: (v) => this.setState({ elementImageTemplates: v, isLoadedTemplates: true }),
+      error: (e) => console.error(e)
+    });
+
+    this.subscriptions = [
+      startEventSub, endEventSub, gatewayEventSub, taskEventSub,
+      indicationCreationPointer, deleteElement, elementsOnCanvas, elementImageTemplates
+    ];
   }
 
-  openXmlEditor() {
-    
+  componentWillUnmount() {
+    window.removeEventListener('resize', this.updateCanvasSize);
+    const canvas = this.canvasRef.current;
+    if (canvas) {
+      canvas.removeEventListener('mousemove',  this.handleMouseMove);
+      canvas.removeEventListener('mousedown',  this.handleMouseDown);
+      canvas.removeEventListener('mouseup',    this.handleMouseUp);
+      canvas.removeEventListener('mouseleave', this.handleMouseLeave);
+    }
+    this.subscriptions.forEach(s => s.unsubscribe());
+  }
+
+  componentDidUpdate(prevProps: any, prevState: interfaces.AppState) {
+    if (this.state.isLoadedCanvas && this.state.isLoadedTemplates &&
+        Object.keys(this.state.elementImageTemplates).length > 0 &&
+        !this.imagesLoaded) {
+      this.preloadImages();
+    }
+    this.draw();
   }
 
   render() {
-    return (
-      <div className="App">
+  const menuOpen = this.state.elementMenuOpen;
+
+  return (
+    <div className="App">
+      <PanelElements refPanelElementsRefProp={this.panelElementsRef} />
+
+      <div
+        ref={this.containerRef}
+        style={{
+          width: menuOpen ? `calc(100vw - ${MENU_WIDTH}px)` : '100vw',
+          height: '100vh',
+          display: 'block',
+          transition: 'width 0.2s ease',
+        }}
+      >
+        <canvas
+          style={{ display: 'block' }}
+          ref={this.canvasRef}
+          onMouseDown={this.handleMouseDown}
+          onMouseMove={this.handleMouseMove}
+          onMouseUp={this.handleMouseUp}
+          onMouseLeave={this.handleMouseLeave}
+        />
+        <PanelToolField
+          refToolFieldRef={this.toolFieldRef}
+          refAddPointerRef={this.addPointerRef}
+          refDelElementRef={this.delElementRef}
+        />
+      </div>
+
+      {menuOpen && (
+        <PanelElementSettings
+          element={this.state.selectedElement}
+          onClose={this.handleMenuClose}
+          onUpdate={this.handleElementUpdate}
+        />
+      )}
+
+      {!menuOpen && (
         <div
-          id="app__panel_elements"
-          ref={this.panelElementsRef}
-        >
-          <div className="block_first_elements">
-            <button className="button_adding_item" onClick={this.addStartEvent}>
-              <img src={CreateStartEvent}/>
-            </button>
-            <button className="button_adding_item" onClick={this.addEndEvent}>
-              <img src={CreateEndEvent}/>
-            </button>
-          </div>
-          <div>
-            <button className="button_adding_item" onClick={this.addGateway}>
-              <img src={CreateGateway}/>
-            </button>
-            <button className="button_adding_item" onClick={this.addTask}>
-              <img src={CreateTask}/>
-            </button>
-          </div>
-        </div>
-        <div 
-          ref={this.containerRef}
           style={{
-            width: '100vw',
-            height: '100vh',
-            display: 'block'
+            position: 'fixed',
+            top: 20,
+            right: 20,
+            zIndex: 1000,
           }}
         >
-          <canvas
-            style={{display:"block"}}
-            ref={ this.canvasRef }
-            onMouseDown={this.handleMouseDown}
-            onMouseMove={this.handleMouseMove}
-            onMouseUp={this.handleMouseUp}
-            onMouseLeave={this.handleMouseLeave}
-          >
-          </canvas>
-          <div
-            ref={this.toolFieldRef}
-            className='tool_filed'
-          >
-            <div
-              ref={this.addPointerRef}
-            >
-              <button className='button_add_pointer' onClick={this.indicationСreationPointer}>
-                <img src={IndicatorIcon} />
-              </button>
-            </div>
-            <div
-              ref={this.delElementRef}
-            >
-              <button className='button_delete_element' onClick={this.deleteElement}>
-                <img src={BasketIcon} />
-              </button>
-            </div>
-          </div>
+          <ButtonSendSchema />
         </div>
-        <div
-          className='button_send'
-        >
-          <button onClick={this.postRequestExpandSchema}>
-            <img src={SendIcon}/>
-          </button>
-        </div>
-        <div
-          className='button_xml'
-        >
-          <button  >
-            <h3>XML</h3>
-          </button>
-        </div>
-      </div>
-    );
-  }
+      )}
+    </div>
+  );
+}
 }
 
 export default App;

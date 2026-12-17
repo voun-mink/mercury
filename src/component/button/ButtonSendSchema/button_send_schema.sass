@@ -1,0 +1,24 @@
+.button_send_schema
+  display: flex
+  align-items: center
+  gap: 12px
+
+  &__btn
+    padding: 8px 16px
+    border: 1px solid #ccc
+    border-radius: 4px
+    background: #fff
+    cursor: pointer
+
+    &:disabled
+      opacity: 0.6
+      cursor: not-allowed
+
+  &__status
+    font-size: 12px
+
+    &_ok
+      color: #2e7d32
+
+    &_err
+      color: #c62828
