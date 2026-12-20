@@ -1,0 +1,33 @@
+.task_types_panel
+  position: fixed
+  min-width: 200px
+  padding: 6px
+  background: #ffffff
+  border: 1px solid #cfcfcf
+  border-radius: 6px
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12)
+  display: flex
+  flex-direction: column
+  gap: 4px
+  box-sizing: border-box
+  z-index: 50
+
+  &__item
+    width: 100%
+    padding: 8px 10px
+    border: none
+    border-radius: 4px
+    background: transparent
+    font-size: 13px
+    text-align: left
+    color: #222
+    cursor: pointer
+    box-sizing: border-box
+
+    &:hover
+      background: #f0f0f0
+
+    &--selected
+      background: #e6f4ff
+      color: #0b6bcb
+      font-weight: 600

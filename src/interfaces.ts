@@ -11,11 +11,25 @@ export interface Coordinates {
 //     indexFinalElement: number
 // }
 
+export type LogicalElementKind = 'variable' | 'operator' | 'value';
+
+export type FunctionalType =
+  | 'api_request'
+  | 'db_request'
+  | 'functional_handler';
+
+export interface ConditionItem {
+  uid: number;
+  kind: LogicalElementKind;
+  value: string;
+}
+
 export interface Pointer {
   type: 'pointer';
   uid: number;
   fromUid: number;   // uid источника
   toUid: number;     // uid цели
+  conditions?: ConditionItem[];
 }
 
 export interface PointerTemplate {
@@ -60,7 +74,8 @@ export interface ElementImageTemplate {
     dragging: boolean,
     imageObject: any,
     uid?: number,
-    template?: string
+    template?: string,
+    functionalType?: FunctionalType
 }
 
 export interface ElementImageTemplates {
@@ -113,6 +128,7 @@ export interface AppState {
     isLoadedTemplates: boolean,
     pointerStartUid?: number,
     elementMenuOpen: boolean,
+    functionalMenuUid?: number | null,
     processMap: {
         elements: (ElementImageTemplate | Pointer)[]
     }

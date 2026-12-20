@@ -7,11 +7,14 @@ import CreateEndEvent from '../../../assets/create_end_event.svg';
 import CreateGateway from '../../../assets/create_gateway.svg';
 import CreateTask from '../../../assets/create_task.svg';
 
+import PanelElementTypes, { PanelElementKind } from '../PanelElementTypes/panel_element_types';
+
 interface ManagerState {
   createStartEvent: boolean;
   createEndEvent: boolean;
   createGateway: boolean;
   createTask: boolean;
+  openTypesFor: PanelElementKind | null;
 }
 
 interface PanelElementsProps {
@@ -28,8 +31,12 @@ class PanelElements extends Component<PanelElementsProps, ManagerState> {
             createStartEvent: false,
             createEndEvent: false,
             createGateway: false,
-            createTask: false
+            createTask: false,
+            openTypesFor: null,
         };
+
+        this.handleElementClick = this.handleElementClick.bind(this);
+        this.handleTypeSelect = this.handleTypeSelect.bind(this);
     }
 
     componentDidMount() {
@@ -48,33 +55,63 @@ class PanelElements extends Component<PanelElementsProps, ManagerState> {
         this.subscriptions = [];
     }
 
+    handleElementClick(type: PanelElementKind | 'end_event') {
+        if (type === 'end_event') {
+            appStore.startCreateEndEvent();
+            return;
+        }
+        this.setState((prev) => ({
+            openTypesFor: prev.openTypesFor === type ? null : type,
+        }));
+    }
+
+    handleTypeSelect(type: PanelElementKind) {
+        switch (type) {
+            case 'start_event':
+                appStore.startCreateStartEvent();
+                break;
+            case 'task':
+                appStore.startCreateTask();
+                break;
+            case 'gateway':
+                appStore.startCreateGateway();
+                break;
+        }
+        this.setState({ openTypesFor: null });
+    }
+
     render() {
 
         const { refPanelElementsRefProp } = this.props;
-        const { createStartEvent, createEndEvent } = this.state;
+        const { openTypesFor } = this.state;
 
         return (
-            <div
-                id="app__panel_elements"
-                ref={refPanelElementsRefProp}
-            >
-                <div>
-                    <button className="button_adding_item" onClick={appStore.startCreateStartEvent}>
-                        <img src={CreateStartEvent}/>
+            <>
+                <div
+                    id="app__panel_elements"
+                    ref={refPanelElementsRefProp}
+                >
+                    <button className="button_adding_item" onClick={() => this.handleElementClick('start_event')}>
+                        <img src={CreateStartEvent} alt="Стартовое событие" />
                     </button>
-                    <button className="button_adding_item" onClick={appStore.startCreateEndEvent}>
-                        <img src={CreateEndEvent}/>
+                    <button className="button_adding_item" onClick={() => this.handleElementClick('task')}>
+                        <img src={CreateTask} alt="Задача" />
                     </button>
-                </div>
-                <div>
-                    <button className="button_adding_item" onClick={appStore.startCreateGateway}>
-                        <img src={CreateGateway}/>
+                    <button className="button_adding_item" onClick={() => this.handleElementClick('gateway')}>
+                        <img src={CreateGateway} alt="Шлюз" />
                     </button>
-                    <button className="button_adding_item" onClick={appStore.startCreateTask}>
-                        <img src={CreateTask}/>
+                    <button className="button_adding_item" onClick={() => this.handleElementClick('end_event')}>
+                        <img src={CreateEndEvent} alt="Завершающее событие" />
                     </button>
                 </div>
-            </div>
+
+                {openTypesFor && (
+                    <PanelElementTypes
+                        elementType={openTypesFor}
+                        onSelect={this.handleTypeSelect}
+                    />
+                )}
+            </>
         );
     }
 

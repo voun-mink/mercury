@@ -13,8 +13,11 @@ import PanelElements from './component/panel/PanelElements/panel_elements';
 import ButtonSendSchema from './component/button/ButtonSendSchema/button_send_schema';
 import PanelToolField from './component/panel/PanelToolField/panel_tool_field';
 import PanelElementSettings from './component/panel/PanelElementSettings/PanelElementSettings';
+import PanelTaskTypes from './component/panel/PanelTaskTypes/panel_task_types';
+import PanelSchemaSettings from './component/panel/PanelSchemaSettings/panel_schema_settings';
 
 const MENU_WIDTH = 320;
+const GRID_SIZE = 4;
 
 // Генератор уникальных id для элементов и указателей
 let uidCounter = 1;
@@ -37,6 +40,8 @@ class App extends Component<{}, interfaces.AppState> {
     this.setState({ processMap: map } as any);
     appStore.setProcessMap(map);
   };
+
+  private resizeObserver?: ResizeObserver;
 
   constructor(props: interfaces.AppProps) {
     super(props);
@@ -74,6 +79,7 @@ class App extends Component<{}, interfaces.AppState> {
       isLoadedTemplates: false,
       pointerStartUid: undefined,
       elementMenuOpen: false,
+      functionalMenuUid: null,
       processMap: { elements: [] },
     };
 
@@ -96,12 +102,103 @@ class App extends Component<{}, interfaces.AppState> {
 
   // =================== утилиты ===================
 
+  private snapToGrid(value: number): number {
+    return Math.round(value / GRID_SIZE) * GRID_SIZE;
+  }
+
+  // Геометрия элемента без учёта «активного» шаблона (+10px и сдвиг на -5),
+  // чтобы стрелки не дёргались при активации/деактивации элемента.
+  private getStableRect(el: any): { x: number; y: number; width: number; height: number } {
+    let x = el.x;
+    let y = el.y;
+    let width = el.width;
+    let height = el.height;
+    if (el.active) {
+      x += 5;
+      y += 5;
+      width -= 10;
+      height -= 10;
+    }
+    return {
+      x: this.snapToGrid(x),
+      y: this.snapToGrid(y),
+      width,
+      height,
+    };
+  }
+
+  // Возвращает «неактивное» представление элемента для UI/настроек
+  private getInactiveElement(el: any): any {
+    if (!el || el.type !== 'element' || el.active !== true) return el;
+
+    let inactiveTemplate: any;
+    let activeTemplate: any;
+    for (let key in this.state.elementImageTemplates) {
+      const t = this.state.elementImageTemplates[key];
+      if (t.id === el.id - 1) inactiveTemplate = t;
+      if (t.id === el.id) activeTemplate = t;
+    }
+    if (!inactiveTemplate) return el;
+
+    const name = activeTemplate && el.name === activeTemplate.name
+      ? inactiveTemplate.name
+      : el.name;
+
+    return {
+      ...el,
+      name,
+      id: inactiveTemplate.id,
+      active: false,
+      img: inactiveTemplate.img,
+    };
+  }
+
   private getElementByUid(uid: number): AnyCanvasEl | undefined {
     return this.state.elementsOnCanvas.find((el: any) => el.uid === uid);
   }
 
   private isImageEl(el: any): boolean {
     return el && el.type === 'element' && 'x' in el && 'width' in el;
+  }
+
+  private isTaskElement(el: any): boolean {
+    return el && el.type === 'element' &&
+      (el.name === 'task' || el.name === 'task_active');
+  }
+
+  private getTaskGearRect(el: any): { x: number; y: number; width: number; height: number } {
+    const size = 22;
+    const cx = el.x + el.width - 10;
+    const cy = Math.max(size / 2 + 2, el.y - 13);
+    return {
+      x: cx - size / 2,
+      y: cy - size / 2,
+      width: size,
+      height: size,
+    };
+  }
+
+  private getTaskGearAtPosition(): any | undefined {
+    const { mouseX, mouseY, elementsOnCanvas } = this.state;
+    for (let i = 0; i < elementsOnCanvas.length; i++) {
+      const el: any = elementsOnCanvas[i];
+      if (!this.isTaskElement(el)) continue;
+      const rect = this.getTaskGearRect(el);
+      if (mouseX >= rect.x && mouseX <= rect.x + rect.width &&
+          mouseY >= rect.y && mouseY <= rect.y + rect.height) {
+        return el;
+      }
+    }
+    return undefined;
+  }
+
+  private getFunctionalTypeLabel(el: any): string {
+    switch (el && el.functionalType) {
+      case 'api_request': return 'Запрос к API';
+      case 'db_request': return 'Запрос к БД';
+      case 'functional_handler': return 'ФО';
+      default: return '';
+    }
   }
 
   preloadImages(): Promise<void> {
@@ -126,6 +223,8 @@ class App extends Component<{}, interfaces.AppState> {
 
   addElementsToStorage(objElem: interfaces.ElementImageTemplate) {
     const el = { ...objElem, uid: nextUid() };
+    el.x = this.snapToGrid(el.x);
+    el.y = this.snapToGrid(el.y);
     this.setState(
       (prevState) => ({
         elementsOnCanvas: [...prevState.elementsOnCanvas, el],
@@ -138,6 +237,8 @@ class App extends Component<{}, interfaces.AppState> {
 
   private addElementOnce = (objElem: interfaces.ElementImageTemplate) => {
     const el = { ...objElem, uid: nextUid() };
+    el.x = this.snapToGrid(el.x);
+    el.y = this.snapToGrid(el.y);
     this.setState((prevState) => {
       const exists = prevState.elementsOnCanvas.some(
         (existing: any) => existing.name === objElem.name
@@ -163,10 +264,24 @@ class App extends Component<{}, interfaces.AppState> {
    * последняя — точка у цели (там будет наконечник стрелки).
    */
   computeRoute(from: any, to: any): [number, number][] {
-    const fromCx = from.x + from.width / 2;
-    const fromCy = from.y + from.height / 2;
-    const toCx   = to.x   + to.width   / 2;
-    const toCy   = to.y   + to.height  / 2;
+    const fs = this.getStableRect(from);
+    const ts = this.getStableRect(to);
+    const fromCx = fs.x + fs.width / 2;
+    const fromCy = fs.y + fs.height / 2;
+    const toCx   = ts.x + ts.width   / 2;
+    const toCy   = ts.y + ts.height  / 2;
+
+    const fromLeft = this.snapToGrid(from.x);
+    const fromRight = this.snapToGrid(from.x + from.width);
+    const fromTop = this.snapToGrid(from.y);
+    const fromBottom = this.snapToGrid(from.y + from.height);
+    const fromCenterY = this.snapToGrid(from.y + from.height / 2);
+
+    const toLeft = this.snapToGrid(to.x);
+    const toRight = this.snapToGrid(to.x + to.width);
+    const toTop = this.snapToGrid(to.y);
+    const toBottom = this.snapToGrid(to.y + to.height);
+    const toCenterY = this.snapToGrid(to.y + to.height / 2);
 
     const dx = toCx - fromCx;
     const dy = toCy - fromCy;
@@ -174,27 +289,31 @@ class App extends Component<{}, interfaces.AppState> {
     let sx: number, sy: number, ex: number, ey: number;
 
     if (Math.abs(dx) >= Math.abs(dy)) {
-      // Горизонтальное доминирование
+      // Горизонтальное доминирование: изгиб считаем по стабильной геометрии
       if (dx >= 0) {
-        sx = from.x + from.width; sy = fromCy;
-        ex = to.x;                ey = toCy;
+        sx = fromRight; sy = fromCenterY;
+        ex = toLeft;    ey = toCenterY;
+        const midX = this.snapToGrid((fs.x + fs.width + ts.x) / 2);
+        return [[sx, sy], [midX, sy], [midX, ey], [ex, ey]];
       } else {
-        sx = from.x;              sy = fromCy;
-        ex = to.x + to.width;     ey = toCy;
+        sx = fromLeft;  sy = fromCenterY;
+        ex = toRight;   ey = toCenterY;
+        const midX = this.snapToGrid((fs.x + ts.x + ts.width) / 2);
+        return [[sx, sy], [midX, sy], [midX, ey], [ex, ey]];
       }
-      const midX = (sx + ex) / 2;
-      return [[sx, sy], [midX, sy], [midX, ey], [ex, ey]];
     } else {
-      // Вертикальное доминирование
+      // Вертикальное доминирование: изгиб считаем по стабильной геометрии
       if (dy >= 0) {
-        sx = fromCx; sy = from.y + from.height;
-        ex = toCx;   ey = to.y;
+        sx = this.snapToGrid(from.x + from.width / 2); sy = fromBottom;
+        ex = this.snapToGrid(to.x + to.width / 2);     ey = toTop;
+        const midY = this.snapToGrid((fs.y + fs.height + ts.y) / 2);
+        return [[sx, sy], [sx, midY], [ex, midY], [ex, ey]];
       } else {
-        sx = fromCx; sy = from.y;
-        ex = toCx;   ey = to.y + to.height;
+        sx = this.snapToGrid(from.x + from.width / 2); sy = fromTop;
+        ex = this.snapToGrid(to.x + to.width / 2);     ey = toBottom;
+        const midY = this.snapToGrid((fs.y + ts.y + ts.height) / 2);
+        return [[sx, sy], [sx, midY], [ex, midY], [ex, ey]];
       }
-      const midY = (sy + ey) / 2;
-      return [[sx, sy], [sx, midY], [ex, midY], [ex, ey]];
     }
   }
 
@@ -230,10 +349,10 @@ class App extends Component<{}, interfaces.AppState> {
 
     if (!element || !('width' in element)) return;
 
-    const maxX = canvas.width  - element.width;
-    const maxY = canvas.height - element.height;
-    const newX = Math.max(0, Math.min(this.state.mouseX - dragOffset.x, maxX));
-    const newY = Math.max(0, Math.min(this.state.mouseY - dragOffset.y, maxY));
+    const maxX = Math.floor((canvas.width  - element.width)  / GRID_SIZE) * GRID_SIZE;
+    const maxY = Math.floor((canvas.height - element.height) / GRID_SIZE) * GRID_SIZE;
+    const newX = Math.max(0, Math.min(this.snapToGrid(this.state.mouseX - dragOffset.x), maxX));
+    const newY = Math.max(0, Math.min(this.snapToGrid(this.state.mouseY - dragOffset.y), maxY));
 
     // Меняем только сам элемент. Указатели не трогаем — они
     // пересчитываются в draw() из актуальных позиций элементов.
@@ -261,39 +380,140 @@ class App extends Component<{}, interfaces.AppState> {
     if (idx === -1) return;
 
     const current: any = this.state.elementsOnCanvas[idx];
-    // Меню работает только с элементами, не с указателями
-    if (current.type !== 'element') return;
+    if (current.type !== 'element' && current.type !== 'pointer') return;
 
-    const updatedElement: interfaces.ElementImageTemplate = {
+    const updatedElement: any = {
       ...current,
       ...patch,
     };
+    if (patch.x !== undefined) updatedElement.x = this.snapToGrid(updatedElement.x);
+    if (patch.y !== undefined) updatedElement.y = this.snapToGrid(updatedElement.y);
 
     const updated = [...this.state.elementsOnCanvas];
     updated[idx] = updatedElement;
 
     this.setState({
       elementsOnCanvas: updated,
-      selectedElement: updatedElement,
+      selectedElement: current.type === 'element'
+        ? this.getInactiveElement(updatedElement)
+        : updatedElement,
     });
   };
 
-  deactivationOfTheElement = (changeable_element: any) => {
-    return this.state.elementsOnCanvas.map((el: any)=>{ 
-      if (changeable_element.uid == el.uid) {
-        const indexChange = el.id - 1;
+  // deactivationOfTheElement(changeable_element: any) {
+  //   const el = this.state.elementsOnCanvas.find(
+  //     (e: any) => e && e.uid === changeable_element.uid
+  //   );
+  //   if (!el) return changeable_element;
 
-        for (let key in this.state.elementImageTemplates) {
-          if (this.state.elementImageTemplates[key].id === indexChange) {
-            return this.changeTypeElement(el, indexChange, key, true);
-          }
-        }
-      } 
+  //   if ('id' in el) {
+  //     const indexChange = el.id - 1;
+  //     for (let key in this.state.elementImageTemplates) {
+  //       if (this.state.elementImageTemplates[key].id === indexChange) {
+  //         return this.changeTypeElement(el, indexChange, key, true); // ← false
+  //       }
+  //     }
+  //     return el;
+  //   }
+  // }
+
+  deactivationOfTheElement(changeable_element: any) {
+    const el = this.state.elementsOnCanvas.find(
+      (e: any) => e && e.uid === changeable_element.uid
+    );
+    if (!el) return changeable_element;
+
+    // Ключевое: деактивируем, только если реально активен
+    if (!('active' in el) || el.active !== true) {
       return el;
-    })[0];
+    }
+
+    if ('id' in el) {
+      const indexChange = el.id - 1;
+      for (let key in this.state.elementImageTemplates) {
+        if (this.state.elementImageTemplates[key].id === indexChange) {
+          return this.changeTypeElement(el, el.id, key, false); // ← false
+        }
+      }
+      return el;
+    }
+    return el;
+  }
+
+  handleFunctionalTypeSelect = (type: interfaces.FunctionalType) => {
+    const uid = this.state.functionalMenuUid;
+    if (uid == null) return;
+
+    const updated = this.state.elementsOnCanvas.map((el: any) =>
+      el && el.uid === uid ? { ...el, functionalType: type } : el
+    );
+
+    let selectedElement = this.state.selectedElement as any;
+    const sel: any = this.state.selectedElement;
+    if (sel && sel.uid === uid && sel.type === 'element') {
+      const updatedEl = updated.find((el: any) => el && el.uid === uid);
+      selectedElement = this.getInactiveElement(updatedEl);
+    }
+
+    this.setState(
+      {
+        elementsOnCanvas: updated,
+        functionalMenuUid: null,
+        selectedElement,
+      },
+      () => this.syncProcessMap(this.state.elementsOnCanvas)
+    );
   };
 
   handleMouseDown(e: any) {
+    const gearElement = this.getTaskGearAtPosition();
+    if (gearElement) {
+      this.hiddenToolbar();
+      const elementsCopy: any[] = [...this.state.elementsOnCanvas];
+      const gearIndex = elementsCopy.findIndex(
+        (el: any) => el && el.uid === gearElement.uid
+      );
+      const wasActive = gearElement.active === true;
+      let selectedElement = this.state.selectedElement;
+
+      if (!wasActive && gearIndex !== -1) {
+        elementsCopy.forEach((el: any, i: number) => {
+          if (i === gearIndex) return;
+          if (el && el.type === 'element' && el.active === true) {
+            for (let key in this.state.elementImageTemplates) {
+              if (this.state.elementImageTemplates[key].id === (el.id - 1)) {
+                const reverted = this.changeTypeElement(el, el.id, key, false);
+                reverted.uid = el.uid;
+                elementsCopy[i] = reverted;
+              }
+            }
+          }
+        });
+
+        const target: any = elementsCopy[gearIndex];
+        const activeTemplateId = target.id + 1;
+        for (let key in this.state.elementImageTemplates) {
+          if (this.state.elementImageTemplates[key].id === activeTemplateId) {
+            const activeEl = this.changeTypeElement(target, activeTemplateId, key, true);
+            activeEl.uid = target.uid;
+            elementsCopy[gearIndex] = activeEl;
+            selectedElement = this.getInactiveElement(activeEl);
+          }
+        }
+      } else {
+        this.hiddenToolbar();
+      }
+
+      this.setState({
+        elementsOnCanvas: elementsCopy,
+        functionalMenuUid: gearElement.uid,
+        selectedElement,
+        isDragging: false,
+        dragOffset: { x: 0, y: 0 },
+      });
+      return;
+    }
+
     const elementIndex = this.getElementAtPosition();
     const clickedElement = this.state.elementsOnCanvas[elementIndex];
 
@@ -308,9 +528,10 @@ class App extends Component<{}, interfaces.AppState> {
 
       this.setState(
         {
-          selectedElement: clickedElement,
+          selectedElement: this.getInactiveElement(clickedElement),
           selectedElementIndex: elementIndex,
           elementMenuOpen: shouldOpen,
+          functionalMenuUid: null,
         },
         () => {
           if (shouldOpen !== alreadyOpen) this.handleResize();
@@ -321,18 +542,41 @@ class App extends Component<{}, interfaces.AppState> {
         }
       );
     } else {
-      // клик по пустому месту — закрыть меню
-      const updateElementsOnCanvas = this.state.elementsOnCanvas.map((el: any)=>{ 
-        if ('active' in el) el = this.deactivationOfTheElement(el);
+      const pointerIndex = this.getPointerAtPosition();
+      const clickedPointer: any = pointerIndex !== -1
+        ? this.state.elementsOnCanvas[pointerIndex]
+        : undefined;
+
+      this.hiddenToolbar();
+      this.setState({ isDragging: false, dragOffset: { x: 0, y: 0 } });
+
+      const updateElementsOnCanvas = this.state.elementsOnCanvas.map((el: any) => {
+        if ('active' in el && el.active === true) {
+          return this.deactivationOfTheElement(el);
+        }
         return el;
       });
-      console.log(updateElementsOnCanvas);
-      if (this.state.elementMenuOpen && this.state.elementsOnCanvas) {
-        this.setState({ 
+
+      if (clickedPointer && clickedPointer.type === 'pointer') {
+        const alreadyOpen = this.state.elementMenuOpen;
+        this.setState({
+          selectedElement: clickedPointer,
+          selectedElementIndex: pointerIndex,
+          elementMenuOpen: true,
+          functionalMenuUid: null,
+          elementsOnCanvas: updateElementsOnCanvas,
+        }, () => {
+          if (!alreadyOpen) this.handleResize();
+        });
+      } else if (this.state.elementMenuOpen || this.state.functionalMenuUid != null) {
+        const wasMenuOpen = this.state.elementMenuOpen;
+        this.setState({
           elementMenuOpen: false,
+          functionalMenuUid: null,
           elementsOnCanvas: updateElementsOnCanvas
-        }, () => this.handleResize());
-        
+        }, () => {
+          if (wasMenuOpen) this.handleResize();
+        });
       }
     }
 
@@ -360,11 +604,9 @@ class App extends Component<{}, interfaces.AppState> {
   }
 
   handleMouseUp() {
-    if (!this.state.isDragging) return;
-    const updated = this.state.elementsOnCanvas.map((el: any) => {
-      if (el.type === 'element') return { ...el, dragging: false };
-      return el;
-    });
+    const updated = this.state.elementsOnCanvas.map((el: any) =>
+      el && el.type === 'element' && el.dragging ? { ...el, dragging: false } : el
+    );
     this.setState({ isDragging: false, elementsOnCanvas: updated });
   }
 
@@ -418,11 +660,15 @@ class App extends Component<{}, interfaces.AppState> {
       if (!from || !to) return;
       if (!('x' in from) || !('x' in to)) return;
 
+      const sel: any = this.state.selectedElement;
+      const isSelected = this.state.elementMenuOpen &&
+        sel && sel.type === 'pointer' && sel.uid === e.uid;
+
       const points = this.computeRoute(from, to);
       ctx.save();
       ctx.beginPath();
-      ctx.strokeStyle = '#000000';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = isSelected ? '#00BFFF' : '#000000';
+      ctx.lineWidth = isSelected ? 3 : 2;
       ctx.lineJoin = 'round';
       ctx.moveTo(points[0][0], points[0][1]);
       for (let i = 1; i < points.length; i++) {
@@ -448,13 +694,37 @@ class App extends Component<{}, interfaces.AppState> {
       }
     });
 
+    // 2.1) Шестерёнка и тип функционального элемента task
+    this.state.elementsOnCanvas.forEach((e: any) => {
+      if (!this.isTaskElement(e)) return;
+
+      const label = this.getFunctionalTypeLabel(e);
+      if (label) {
+        ctx.save();
+        ctx.font = '600 11px sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = '#000000';
+        ctx.fillText(label, e.x + 6, e.y + 6, e.width - 12);
+        ctx.restore();
+      }
+
+      const rect = this.getTaskGearRect(e);
+      ctx.save();
+      ctx.fillStyle = '#333333';
+      ctx.font = '18px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('\u2699\uFE0E', rect.x + rect.width / 2, rect.y + rect.height / 2);
+      ctx.restore();
+    });
+
     // 3) «Резиновая» линия при создании указателя
     if (this.state.createPointer) this.drawPointer();
   }
 
   getElementAtPosition() {
     const { elementsOnCanvas } = this.state;
-    console.log(88);
     return elementsOnCanvas.findIndex((element: any) => {
       if (element.type !== 'element') {return false};
       if ('x' in element) {
@@ -467,11 +737,62 @@ class App extends Component<{}, interfaces.AppState> {
     });
   }
 
+  private distanceToSegment(
+    px: number, py: number,
+    x1: number, y1: number,
+    x2: number, y2: number
+  ): number {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const lenSq = dx * dx + dy * dy;
+    let t = 0;
+    if (lenSq > 0) {
+      t = ((px - x1) * dx + (py - y1) * dy) / lenSq;
+      t = Math.max(0, Math.min(1, t));
+    }
+    const cx = x1 + t * dx;
+    const cy = y1 + t * dy;
+    return Math.hypot(px - cx, py - cy);
+  }
+
+  private getPointerAtPosition(): number {
+    const threshold = 8;
+    const { mouseX, mouseY, elementsOnCanvas } = this.state;
+    const elementsByUid = new Map<number, any>();
+    elementsOnCanvas.forEach((el: any) => {
+      if (el && el.uid != null) elementsByUid.set(el.uid, el);
+    });
+
+    for (let index = 0; index < elementsOnCanvas.length; index++) {
+      const el: any = elementsOnCanvas[index];
+      if (!el || el.type !== 'pointer') continue;
+      const from = elementsByUid.get(el.fromUid);
+      const to = elementsByUid.get(el.toUid);
+      if (!from || !to || !('x' in from) || !('x' in to)) continue;
+
+      const points = this.computeRoute(from, to);
+      for (let i = 1; i < points.length; i++) {
+        const dist = this.distanceToSegment(
+          mouseX, mouseY,
+          points[i - 1][0], points[i - 1][1],
+          points[i][0], points[i][1]
+        );
+        if (dist <= threshold) {
+          return index;
+        }
+      }
+    }
+    return -1;
+  }
+
   reducingPosition(x: number, y: number) { return { r_x: x - 5, r_y: y - 5 }; }
   addingPosition(x: number, y: number)   { return { a_x: x + 5, a_y: y + 5 }; }
 
   changeTypeElement(el: interfaces.ElementImageTemplate, index_change: number, key: string, active: boolean) {
-    let {x, y} = el;
+    const template = this.state.elementImageTemplates[key];
+    if (!template) return el;
+
+    let { x, y } = el;
     if (index_change % 2) {
       x = active ? x - 5 : x + 5;
       y = active ? y - 5 : y + 5;
@@ -479,10 +800,15 @@ class App extends Component<{}, interfaces.AppState> {
       x = active ? x + 5 : x - 5;
       y = active ? y + 5 : y - 5;
     }
-    el = this.state.elementImageTemplates[key];
-    el.x = x; el.y = y;
-    el.dragging = active;
-    return el;
+
+    x = this.snapToGrid(x);
+    y = this.snapToGrid(y);
+
+    // копия, а не мутация шаблона; uid сохраняем; dragging всегда false
+    const result: any = { ...template, x, y, dragging: active, uid: el.uid };
+    if (el.functionalType !== undefined) result.functionalType = el.functionalType;
+    if (el.template !== undefined) result.template = el.template;
+    return result;
   }
 
   coordinatesSettingArrow(el: interfaces.ElementImageTemplate) {
@@ -510,46 +836,35 @@ class App extends Component<{}, interfaces.AppState> {
 
   handleLeftClick = (index: number) => {
     const elementsOnCanvasCopy: any[] = [...this.state.elementsOnCanvas];
-    let indexChange = 0;
-    const selected: any = this.state.selectedElement;
-
-    if ('active' in selected && 'id' in selected) {
-      indexChange = selected.active ? (selected.id - 1) : (selected.id + 1);
-    } else if ('id' in selected) {
-      indexChange = selected.id + 1;
-    }
+    let clickedUid: number | undefined;
 
     elementsOnCanvasCopy.forEach((el: any, el_i: number) => {
       if (el.type !== 'element') return;
 
       if (el_i === index) {
-        for (let key in this.state.elementImageTemplates) {
-          if (this.state.elementImageTemplates[key].id === indexChange) {
-            if (indexChange % 2) this.displayingToolbar(el);
-            else this.hiddenToolbar();
+        if ('active' in el && el.active === true) {
+          // Повторный клик по активному элементу — оставляем активным
+          this.displayingToolbar(el);
+          clickedUid = el.uid;
+          return;
+        }
 
-            const newEl = this.changeTypeElement(el, indexChange, key, true);
+        const activeTemplateId = el.id + 1;
+        for (let key in this.state.elementImageTemplates) {
+          if (this.state.elementImageTemplates[key].id === activeTemplateId) {
+            this.displayingToolbar(el);
+
+            const newEl = this.changeTypeElement(el, activeTemplateId, key, true);
             newEl.uid = el.uid; // сохраняем uid при замене на шаблон
             elementsOnCanvasCopy[el_i] = newEl;
-
-            // Создаём указатель от ранее выбранного элемента к этому
-            if (this.state.createPointer && this.state.pointerStartUid != null &&
-                this.state.pointerStartUid !== newEl.uid) {
-              elementsOnCanvasCopy.push({
-                type: 'pointer',
-                uid: nextUid(),
-                fromUid: this.state.pointerStartUid,
-                toUid: newEl.uid,
-              });
-            }
-            appStore.setindIcationCreationPointer(false);
+            clickedUid = newEl.uid;
           }
         }
       } else {
         if ('active' in el && el.active === true) {
           for (let key in this.state.elementImageTemplates) {
             if (this.state.elementImageTemplates[key].id === (el.id - 1)) {
-              const reverted = this.changeTypeElement(el, indexChange, key, false);
+              const reverted = this.changeTypeElement(el, el.id, key, false);
               reverted.uid = el.uid;
               elementsOnCanvasCopy[el_i] = reverted;
             }
@@ -557,6 +872,19 @@ class App extends Component<{}, interfaces.AppState> {
         }
       }
     });
+
+    if (this.state.createPointer && this.state.pointerStartUid != null &&
+        clickedUid != null && this.state.pointerStartUid !== clickedUid) {
+      elementsOnCanvasCopy.push({
+        type: 'pointer',
+        uid: nextUid(),
+        fromUid: this.state.pointerStartUid,
+        toUid: clickedUid,
+      });
+    }
+    if (this.state.createPointer) {
+      appStore.setindIcationCreationPointer(false);
+    }
 
     this.setState(
       {
@@ -569,7 +897,7 @@ class App extends Component<{}, interfaces.AppState> {
     );
   };
 
-  handleRightClick = (element: any) => { this.setState({ selectedElement: element }); };
+  handleRightClick = (element: any) => { this.setState({ selectedElement: this.getInactiveElement(element) }); };
 
   handleResize = () => { this.updateCanvasSize(); }
 
@@ -643,8 +971,8 @@ class App extends Component<{}, interfaces.AppState> {
         createPointer: true,
         pointerStartUid: sel.uid,
         startPointer: {
-          x: sel.x + sel.width,
-          y: sel.y + (sel.height / 2)
+          x: this.snapToGrid(sel.x + sel.width),
+          y: this.snapToGrid(sel.y + (sel.height / 2))
         }
       });
     }
@@ -685,8 +1013,8 @@ class App extends Component<{}, interfaces.AppState> {
     if (sel && 'x' in sel) {
       this.setState({
         startPointer: {
-          x: sel.x + sel.width,
-          y: sel.y + (sel.height / 2)
+          x: this.snapToGrid(sel.x + sel.width),
+          y: this.snapToGrid(sel.y + (sel.height / 2))
         }
       });
     }
@@ -698,18 +1026,22 @@ class App extends Component<{}, interfaces.AppState> {
     const ctx: any = canvas.getContext('2d');
     if (!ctx) return;
 
+    const startX = this.snapToGrid(this.state.startPointer.x);
+    const startY = this.snapToGrid(this.state.startPointer.y);
+    const mouseX = this.snapToGrid(this.state.mouseX);
+    const mouseY = this.snapToGrid(this.state.mouseY);
     ctx.save();
     ctx.beginPath();
     ctx.strokeStyle = '#000000';
     ctx.lineWidth = 2;
     ctx.setLineDash([6, 4]);
-    ctx.moveTo(this.state.startPointer.x, this.state.startPointer.y);
+    ctx.moveTo(startX, startY);
     if (!this.state.endDrawingPointerLine) {
       // «Резиновая» линия — тоже ортогональная: Г → В
-      const midX = (this.state.startPointer.x + this.state.mouseX) / 2;
-      ctx.lineTo(midX, this.state.startPointer.y);
-      ctx.lineTo(midX, this.state.mouseY);
-      ctx.lineTo(this.state.mouseX, this.state.mouseY);
+      const midX = this.snapToGrid((startX + mouseX) / 2);
+      ctx.lineTo(midX, startY);
+      ctx.lineTo(midX, mouseY);
+      ctx.lineTo(mouseX, mouseY);
     }
     ctx.stroke();
     ctx.restore();
@@ -720,6 +1052,11 @@ class App extends Component<{}, interfaces.AppState> {
   async componentDidMount() {
     this.handleResize();
     window.addEventListener('resize', this.handleResize);
+
+    this.resizeObserver = new ResizeObserver(() => this.handleResize());
+    if (this.containerRef.current) {
+      this.resizeObserver.observe(this.containerRef.current);
+    }
 
     const startEventSub = appStore.createStartEvent$.subscribe({
       next: (v) => { if (v === true) {this.addStartEvent(); appStore.finishCreateStartEvent(); } },
@@ -776,7 +1113,8 @@ class App extends Component<{}, interfaces.AppState> {
   }
 
   componentWillUnmount() {
-    window.removeEventListener('resize', this.updateCanvasSize);
+    window.removeEventListener('resize', this.handleResize);
+
     const canvas = this.canvasRef.current;
     if (canvas) {
       canvas.removeEventListener('mousemove',  this.handleMouseMove);
@@ -798,6 +1136,11 @@ class App extends Component<{}, interfaces.AppState> {
 
   render() {
   const menuOpen = this.state.elementMenuOpen;
+  const functionalMenuElement = this.state.functionalMenuUid != null
+    ? this.state.elementsOnCanvas.find(
+        (el: any) => el && el.uid === this.state.functionalMenuUid
+      )
+    : undefined;
 
   return (
     <div className="App">
@@ -809,7 +1152,7 @@ class App extends Component<{}, interfaces.AppState> {
           width: menuOpen ? `calc(100vw - ${MENU_WIDTH}px)` : '100vw',
           height: '100vh',
           display: 'block',
-          transition: 'width 0.2s ease',
+          // transition: 'width 0.2s ease',
         }}
       >
         <canvas
@@ -825,6 +1168,12 @@ class App extends Component<{}, interfaces.AppState> {
           refAddPointerRef={this.addPointerRef}
           refDelElementRef={this.delElementRef}
         />
+        {functionalMenuElement && (
+          <PanelTaskTypes
+            element={functionalMenuElement}
+            onSelect={this.handleFunctionalTypeSelect}
+          />
+        )}
       </div>
 
       {menuOpen && (
@@ -834,6 +1183,8 @@ class App extends Component<{}, interfaces.AppState> {
           onUpdate={this.handleElementUpdate}
         />
       )}
+
+      <PanelSchemaSettings />
 
       {!menuOpen && (
         <div
