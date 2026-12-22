@@ -7,7 +7,34 @@ import CreateEndEvent from '../../../assets/create_end_event.svg';
 import CreateGateway from '../../../assets/create_gateway.svg';
 import CreateTask from '../../../assets/create_task.svg';
 
-import PanelElementTypes, { PanelElementKind } from '../PanelElementTypes/panel_element_types';
+import TemplatesFunctionalBlock from '../../../assets/function_block_template.png';
+import TemplateGateway from '../../../assets/gateway_template.png';
+import FinalBlock from '../../../assets/final_block_template.png';
+
+import PanelElementTypes, { PanelElementKind, PanelTypeButton } from '../PanelElementTypes/panel_element_types';
+
+import {
+  START_VIA_API_TEMPLATE,
+  NETWORK_REQUEST_BLOCK_TEMPLATE,
+  DATABASE_QUERY_BLOCK_TEMPLATE,
+  EXCLUSIVE_GATEWAY_TEMPLATE,
+  PARALLEL_GATEWAY_TEMPLATE,
+  INCLUSIVE_GATEWAY_TEMPLATE,
+} from '../../../images';
+
+type TemplatePanelKind = 'functional' | 'gateway';
+
+const FUNCTIONAL_TEMPLATE_ITEMS: PanelTypeButton[] = [
+  { icon: START_VIA_API_TEMPLATE, label: 'Старт через API' },
+  { icon: NETWORK_REQUEST_BLOCK_TEMPLATE, label: 'Сетевой запрос' },
+  { icon: DATABASE_QUERY_BLOCK_TEMPLATE, label: 'Запрос к БД' },
+];
+
+const GATEWAY_TEMPLATE_ITEMS: PanelTypeButton[] = [
+  { icon: EXCLUSIVE_GATEWAY_TEMPLATE, label: 'Эксклюзивный шлюз' },
+  { icon: PARALLEL_GATEWAY_TEMPLATE, label: 'Параллельный шлюз' },
+  { icon: INCLUSIVE_GATEWAY_TEMPLATE, label: 'Инклюзивный шлюз' },
+];
 
 interface ManagerState {
   createStartEvent: boolean;
@@ -15,6 +42,7 @@ interface ManagerState {
   createGateway: boolean;
   createTask: boolean;
   openTypesFor: PanelElementKind | null;
+  openTemplatePanel: TemplatePanelKind | null;
 }
 
 interface PanelElementsProps {
@@ -33,10 +61,12 @@ class PanelElements extends Component<PanelElementsProps, ManagerState> {
             createGateway: false,
             createTask: false,
             openTypesFor: null,
+            openTemplatePanel: null,
         };
 
         this.handleElementClick = this.handleElementClick.bind(this);
         this.handleTypeSelect = this.handleTypeSelect.bind(this);
+        this.handleTemplatePanelClick = this.handleTemplatePanelClick.bind(this);
     }
 
     componentDidMount() {
@@ -80,10 +110,16 @@ class PanelElements extends Component<PanelElementsProps, ManagerState> {
         this.setState({ openTypesFor: null });
     }
 
+    handleTemplatePanelClick(kind: TemplatePanelKind) {
+        this.setState((prev) => ({
+            openTemplatePanel: prev.openTemplatePanel === kind ? null : kind,
+        }));
+    }
+
     render() {
 
         const { refPanelElementsRefProp } = this.props;
-        const { openTypesFor } = this.state;
+        const { openTypesFor, openTemplatePanel } = this.state;
 
         return (
             <>
@@ -91,17 +127,20 @@ class PanelElements extends Component<PanelElementsProps, ManagerState> {
                     id="app__panel_elements"
                     ref={refPanelElementsRefProp}
                 >
-                    <button className="button_adding_item" onClick={() => this.handleElementClick('start_event')}>
-                        <img src={CreateStartEvent} alt="Стартовое событие" />
+                    <button
+                        className="button_adding_item button_functional_block_templates"
+                        onClick={() => this.handleTemplatePanelClick('functional')}
+                    >
+                        <img src={TemplatesFunctionalBlock} alt="Шаблоны функцунциональных блоков"/>
                     </button>
-                    <button className="button_adding_item" onClick={() => this.handleElementClick('task')}>
-                        <img src={CreateTask} alt="Задача" />
+                    <button
+                        className="button_adding_item button_gateway_templates"
+                        onClick={() => this.handleTemplatePanelClick('gateway')}
+                    >
+                        <img src={TemplateGateway} alt="Шаблоны шлюзов"/>
                     </button>
-                    <button className="button_adding_item" onClick={() => this.handleElementClick('gateway')}>
-                        <img src={CreateGateway} alt="Шлюз" />
-                    </button>
-                    <button className="button_adding_item" onClick={() => this.handleElementClick('end_event')}>
-                        <img src={CreateEndEvent} alt="Завершающее событие" />
+                    <button className="button_adding_item button_final_block_templates">
+                        <img src={FinalBlock} alt="Блок окончания схемы"/>
                     </button>
                 </div>
 
@@ -110,6 +149,14 @@ class PanelElements extends Component<PanelElementsProps, ManagerState> {
                         elementType={openTypesFor}
                         onSelect={this.handleTypeSelect}
                     />
+                )}
+
+                {openTemplatePanel === 'functional' && (
+                    <PanelElementTypes items={FUNCTIONAL_TEMPLATE_ITEMS} />
+                )}
+
+                {openTemplatePanel === 'gateway' && (
+                    <PanelElementTypes items={GATEWAY_TEMPLATE_ITEMS} />
                 )}
             </>
         );

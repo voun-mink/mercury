@@ -8,9 +8,16 @@ import './panel_element_types.sass';
 
 export type PanelElementKind = 'start_event' | 'task' | 'gateway';
 
+export interface PanelTypeButton {
+  icon: string;
+  label: string;
+  onClick?: () => void;
+}
+
 interface Props {
-  elementType: PanelElementKind;
-  onSelect: (type: PanelElementKind) => void;
+  elementType?: PanelElementKind;
+  onSelect?: (type: PanelElementKind) => void;
+  items?: PanelTypeButton[];
 }
 
 const TYPE_ICONS: Record<PanelElementKind, string> = {
@@ -29,25 +36,40 @@ class PanelElementTypes extends Component<Props> {
 
   private handleSelect = () => {
     const { elementType, onSelect } = this.props;
-    onSelect(elementType);
+    if (elementType && onSelect) onSelect(elementType);
   };
 
   render() {
-    const { elementType } = this.props;
-    const icon = TYPE_ICONS[elementType];
-    if (!icon) return null;
+    const { elementType, items } = this.props;
+
+    let buttons: PanelTypeButton[] = items ?? [];
+    if (!items && elementType) {
+      const icon = TYPE_ICONS[elementType];
+      if (icon) {
+        buttons = [{
+          icon,
+          label: TYPE_LABELS[elementType],
+          onClick: this.handleSelect,
+        }];
+      }
+    }
+
+    if (!buttons.length) return null;
 
     return (
       <div className="element_types_panel">
-        <button
-          type="button"
-          className="button_adding_item"
-          onClick={this.handleSelect}
-          aria-label={TYPE_LABELS[elementType]}
-          title={TYPE_LABELS[elementType]}
-        >
-          <img src={icon} alt={TYPE_LABELS[elementType]} />
-        </button>
+        {buttons.map((button, index) => (
+          <button
+            type="button"
+            key={index}
+            className="button_adding_item"
+            onClick={button.onClick}
+            aria-label={button.label}
+            title={button.label}
+          >
+            <img src={button.icon} alt={button.label} />
+          </button>
+        ))}
       </div>
     );
   }
